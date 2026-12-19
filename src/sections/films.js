@@ -138,40 +138,36 @@ export function initFilms() {
   }
   requestAnimationFrame(frame);
 
+  // each wedge's share of the half circle: the live one opens out to about a third of it
+  const share = new Array(7).fill(1 / 7);
   function draw(n, dt) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const narrow = W < H;
     const cx = W / 2;
-    const cy = narrow ? H * 0.68 : H * 0.95;
-    const R = narrow ? Math.min(W * 0.48, H * 0.5) : Math.min(W * 0.36, H * 0.74);
-    const r0 = R * 0.26;
+    const cy = H;
+    const R = narrow ? Math.min(W * 0.62, H * 0.62) : Math.min(W * 0.455, H * 0.86);
+    const r0 = R * (narrow ? 0.4 : 0.36);
     const a0 = Math.PI;
     const span = Math.PI;
-    const wedge = span / 7;
     const op = S.open;
 
-    // background: the active still, big and blurred
-    const act = source(S.active);
-    if (act) {
-      g.save();
-      g.globalAlpha = 0.28;
-      g.filter = 'blur(30px) saturate(1.3)';
-      cover(g, act, -40, -40, W + 80, H + 80, 1.1);
-      g.restore();
-      g.fillStyle = 'rgba(5,7,10,0.55)';
-      g.fillRect(0, 0, W, H);
-    }
+    let sum = 0;
+    for (let i = 0; i < 7; i++) sum += 1 + S.glow[i] * 3.2;
+    for (let i = 0; i < 7; i++) share[i] = (1 + S.glow[i] * 3.2) / sum;
 
-    // seven wedges, fanning open
+    // seven wedges, fanning open from the left
+    let acc = 0;
     for (let i = 0; i < 7; i++) {
+      const w = share[i] * span;
       const local = clamp(op * 1.6 - i * 0.09, 0, 1);
+      const s0 = a0 + acc * op;
+      acc += w;
       if (local <= 0) continue;
       const e = 1 - Math.pow(1 - local, 3);
-      const s0 = a0 + i * wedge * e;
-      const s1 = s0 + wedge * e - 0.012;
+      const s1 = s0 + w * e * op - 0.006;
       const gl = S.glow[i];
-      const rr = R * (1 + gl * 0.06);
+      const rr = R * (0.94 + gl * 0.06);
       g.save();
       g.beginPath();
       g.arc(cx, cy, rr, s0, s1);
@@ -179,76 +175,93 @@ export function initFilms() {
       g.closePath();
       g.clip();
       const im = source(i);
+      g.fillStyle = '#111419';
+      g.fill();
       if (im) {
-        // Ken Burns: a slow push and drift, faster on the live wedge
-        const k = 1.12 + 0.08 * Math.sin(S.t * 0.15 + i) + gl * 0.06;
-        const mx = Math.cos(S.t * 0.1 + i * 2) * 30;
-        g.globalAlpha = 0.35 + 0.65 * (0.25 + gl * 0.75);
-        cover(g, im, cx - rr + mx, cy - rr, rr * 2, rr, k);
+        // the picture faces out along its wedge, with a slow push and drift
+        const am = (s0 + s1) / 2;
+        const k = 1.06 + 0.05 * Math.sin(S.t * 0.15 + i) + gl * 0.04;
+        const mx = Math.cos(S.t * 0.1 + i * 2) * 20;
+        const pw = rr * (1.25 + gl * 0.35);
+        const px = cx + Math.cos(am) * rr * 0.58 + mx;
+        const py = cy + Math.sin(am) * rr * 0.58;
+        g.globalAlpha = 0.42 + 0.58 * gl;
+        cover(g, im, px - pw / 2, py - pw * 0.4, pw, pw * 0.8, k);
         g.globalAlpha = 1;
       }
       if (gl > 0.02) overlay(g, FILMS[i].fx, cx, cy, rr, gl, dt);
-      // darken the edges of each wedge
-      const grd = g.createRadialGradient(cx, cy, r0, cx, cy, rr);
-      grd.addColorStop(0, 'rgba(5,7,10,0.7)');
-      grd.addColorStop(0.35, 'rgba(5,7,10,0)');
-      grd.addColorStop(1, `rgba(5,7,10,${0.35 - gl * 0.3})`);
-      g.fillStyle = grd;
-      g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
       g.restore();
-      // the wedge number
+      // a thin rim between the wedges
+      g.strokeStyle = 'rgba(160,170,185,0.32)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(s1) * r0, cy + Math.sin(s1) * r0);
+      g.lineTo(cx + Math.cos(s1) * rr, cy + Math.sin(s1) * rr);
+      g.arc(cx, cy, rr, s1, s0, true);
+      g.stroke();
+      // the wedge number, inside the wedge near its rim
       const am = (s0 + s1) / 2;
-      g.fillStyle = gl > 0.5 ? '#fff' : 'rgba(243,245,247,0.55)';
-      g.font = `800 ${Math.round(R * 0.07)}px "Archivo Variable", sans-serif`;
+      const nr = rr - R * (gl > 0.5 ? 0.2 : 0.12);
+      g.fillStyle = i === 6 ? '#ff4a2e' : gl > 0.5 ? '#fff' : 'rgba(243,245,247,0.72)';
+      g.font = `800 ${Math.round(R * (0.055 + gl * 0.03))}px "Archivo Variable", sans-serif`;
+      g.fontStretch = 'expanded';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(String(i + 1), cx + Math.cos(am) * (rr + R * 0.07), cy + Math.sin(am) * (rr + R * 0.07));
+      g.fillText(String(i + 1), cx + Math.cos(am) * nr, cy + Math.sin(am) * nr);
     }
 
-    // tick ring, with the last stretch in red
-    for (let k = 0; k <= 70; k++) {
-      const a = a0 + (k / 70) * span * op;
-      const major = k % 10 === 0;
-      const red = k >= 60;
-      g.strokeStyle = red ? '#e0241b' : major ? 'rgba(243,245,247,0.9)' : 'rgba(243,245,247,0.35)';
-      g.lineWidth = major ? 2.5 : 1;
-      const ri = R * (major ? 1.015 : 1.03);
+    // tick ring outside the wedges, red over the last seventh
+    const ticks = 84;
+    for (let k = 0; k <= ticks; k++) {
+      const a = a0 + (k / ticks) * span * op;
+      const major = k % 6 === 0;
+      const red = k / ticks > 6 / 7;
+      g.strokeStyle = red ? 'rgba(255,74,46,0.85)' : major ? 'rgba(243,245,247,0.75)' : 'rgba(243,245,247,0.32)';
+      g.lineWidth = major ? 2.5 : 1.2;
+      const ri = R * 1.035;
+      const ro = R * (major ? 1.075 : 1.055);
       g.beginPath();
       g.moveTo(cx + Math.cos(a) * ri, cy + Math.sin(a) * ri);
-      g.lineTo(cx + Math.cos(a) * R * 1.05, cy + Math.sin(a) * R * 1.05);
+      g.lineTo(cx + Math.cos(a) * ro, cy + Math.sin(a) * ro);
       g.stroke();
     }
-    g.strokeStyle = 'rgba(224,36,27,0.9)';
-    g.lineWidth = 4;
+    g.strokeStyle = 'rgba(160,170,185,0.3)';
+    g.lineWidth = 1.5;
     g.beginPath();
-    g.arc(cx, cy, R * 1.06, a0 + span * (6 / 7) * op, a0 + span * op);
+    g.arc(cx, cy, R * 0.985, a0, a0 + span * op);
     g.stroke();
 
-    // needle
-    const an = a0 + span * n * op;
+    // the needle: a short orange mark on the ring and one on the hub, sweeping together
+    // it points into the live wedge, as far along it as the scroll is through that film
+    const act = clamp(Math.floor(n * 7), 0, 6);
+    let before = 0;
+    for (let i = 0; i < act; i++) before += share[i];
+    const an = a0 + span * op * (before + share[act] * clamp(n * 7 - act, 0, 1));
     g.save();
-    g.shadowColor = '#e0241b';
-    g.shadowBlur = 18;
-    g.strokeStyle = '#ff3b30';
+    g.shadowColor = '#ff5a2e';
+    g.shadowBlur = 14;
+    g.strokeStyle = '#ff6a3d';
     g.lineWidth = 4;
     g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(cx - Math.cos(an) * r0 * 0.3, cy - Math.sin(an) * r0 * 0.3);
-    g.lineTo(cx + Math.cos(an) * R * 1.08, cy + Math.sin(an) * R * 1.08);
-    g.stroke();
+    for (const [ra, rb] of [[R * 1.02, R * 1.1], [r0 * 0.9, r0 * 1.06]]) {
+      g.beginPath();
+      g.moveTo(cx + Math.cos(an) * ra, cy + Math.sin(an) * ra);
+      g.lineTo(cx + Math.cos(an) * rb, cy + Math.sin(an) * rb);
+      g.stroke();
+    }
     g.restore();
     // hub
-    g.fillStyle = '#0a0c0f';
+    g.fillStyle = '#07090d';
     g.beginPath();
-    g.arc(cx, cy, r0 * 0.92, 0, Math.PI * 2);
+    g.arc(cx, cy, r0, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = 'rgba(243,245,247,0.2)';
-    g.lineWidth = 1;
+    g.strokeStyle = 'rgba(160,170,185,0.35)';
+    g.lineWidth = 1.5;
     g.stroke();
-    g.fillStyle = 'rgba(243,245,247,0.6)';
-    g.font = `700 ${Math.round(r0 * 0.16)}px "Archivo Variable", sans-serif`;
-    g.textAlign = 'center';
-    g.fillText('× 1000 RPM', cx, cy - r0 * 0.35);
+    g.strokeStyle = 'rgba(160,170,185,0.14)';
+    g.beginPath();
+    g.arc(cx, cy, r0 * 0.96, 0, Math.PI * 2);
+    g.stroke();
   }
 
   function overlay(g, kind, cx, cy, R, a, dt) {

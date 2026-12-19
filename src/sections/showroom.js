@@ -18,18 +18,20 @@ const RIDGE = 11;
 const HALL_LEN = 84;
 const STOPS = 10; // outside, door, seven cars, the far wall
 const carZ = (i) => -10 - i * 8.5;
-const carX = (i) => (i % 2 === 0 ? -3.4 : 3.4);
+const carX = (i) => (i % 2 === 0 ? -4.3 : 4.3);
+const BAY_W = 10.4;
+const bayAt = (z, side) => CARS.some((c, i) => Math.sign(carX(i)) === side && Math.abs(carZ(i) - 0.6 - z) < BAY_W / 2 + 4.4);
 
 export function initShowroom(lenis) {
   const section = $('#showroom');
   const el = $('[data-pane="showroom"]', section);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05070a);
-  scene.fog = new THREE.Fog(0x05070a, 30, 95);
+  scene.background = skyTexture();
+  scene.fog = new THREE.Fog(0x050a14, 40, 110);
   scene.environment = getEnv();
   scene.environmentIntensity = 0.25;
-  const camera = new THREE.PerspectiveCamera(isTouch ? 58 : 42, 1, 0.1, 220);
-  camera.position.set(0, 1.6, 22);
+  const camera = new THREE.PerspectiveCamera(isTouch ? 58 : 40, 1, 0.1, 260);
+  camera.position.set(0, 2.8, 27);
 
   const pane = addPane({ el, section, scene, camera, ready: false });
   const S = { opened: false, opening: null, look: { x: 0, y: 0 }, drag: { x: 0, y: 0 }, active: -1, s: 0, sprites: [], bays: [], hover: null };
@@ -40,7 +42,7 @@ export function initShowroom(lenis) {
     'showroom',
     function* () {
       // floor
-      const floor = wetFloor(140, 220, { strength: 0.62, blur: 0.0045, tile: 2.4, lineAmt: 0.25, fadeFar: 110 });
+      const floor = wetFloor(140, 220, { size: 2048, strength: 0.7, blur: 0.0016, tile: 4.2, lineAmt: 0.45, fadeFar: 120, ripple: 0.0025, base: 0x050608 });
       floor.position.set(0, 0, -50);
       scene.add(floor);
       yield;
@@ -92,8 +94,8 @@ export function initShowroom(lenis) {
       const frame = (z, inset = 0.3, thick = 0.06, halo = 0.7) => {
         const hw = HALL_W / 2 - inset;
         const p = (x, y) => new THREE.Vector3(x, y, z);
-        addStrip(p(-hw, 0), p(-hw, WALL_H - inset * 0.5), thick, halo);
-        addStrip(p(hw, 0), p(hw, WALL_H - inset * 0.5), thick, halo);
+        if (!bayAt(z, -1)) addStrip(p(-hw, 0), p(-hw, WALL_H - inset * 0.5), thick, halo);
+        if (!bayAt(z, 1)) addStrip(p(hw, 0), p(hw, WALL_H - inset * 0.5), thick, halo);
         addStrip(p(-hw, WALL_H - inset * 0.5), p(0, RIDGE - inset), thick, halo);
         addStrip(p(hw, WALL_H - inset * 0.5), p(0, RIDGE - inset), thick, halo);
       };
@@ -138,22 +140,26 @@ export function initShowroom(lenis) {
         S.bays.push(buildBay(scene, i, S));
         yield;
       }
-      // a pair on the forecourt, parked in the rain
-      for (const [id, x, z, flip] of [
-        ['thar', -5.6, 8.5, false],
-        ['xev9e', 5.8, 9.5, true],
+      // all seven lined up on the forecourt, three left of the doors and four to the right
+      for (const [k, x, z] of [
+        [0, -13.0, 2.6], [1, -8.6, 2.2], [2, -4.4, 2.0],
+        [3, 4.4, 2.0], [4, 7.8, 2.1], [5, 11.1, 2.3], [6, 14.3, 2.6],
       ]) {
+        const id = CARS[k].id;
+        const flip = x > 0;
         const sp = carSprite(id, 'tq', { flip, follow: true });
         sp.mesh.position.set(x, 0, z);
-        sp.u.tint.value.setRGB(0.86, 0.9, 1.0);
+        sp.mesh.scale.setScalar(0.78);
+        sp.u.tint.value.setRGB(0.92, 0.95, 1.0);
         sp.home = new THREE.Vector3(x, 0, z);
         sp.forecourt = true;
         scene.add(sp.mesh);
-        scene.add(contactShadow(sp, x, z));
+        const sh = contactShadow(sp, x, z);
+        sh.scale.setScalar(0.78);
+        scene.add(sh);
         S.sprites.push(sp);
         S.forecourt = (S.forecourt || []).concat(sp);
       }
-      buildRain(scene, S);
       yield;
       warm(scene, camera);
       pane.ready = true;
@@ -167,12 +173,13 @@ export function initShowroom(lenis) {
   const list = $('.dial-list', dial);
   const needle = $('.dial-needle', dial);
   const intro = $('.sr-intro', section);
+  const cta = $('.sr-cta', section);
   const dragHint = $('.sr-drag', section);
   CARS.forEach((c, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = c.name;
+    b.innerHTML = `${c.name}<small>${c.maker}</small>`;
     b.addEventListener('click', () => goStop(i + 2));
     li.append(b);
     list.append(li);
@@ -196,25 +203,25 @@ export function initShowroom(lenis) {
     const c = CARS[i];
     const paint = store.paintOf(c);
     $('.sr-num .i', card).textContent = String(i + 1).padStart(2, '0');
+    $('.sr-maker', card).textContent = c.maker;
     $('.sr-name', card).textContent = c.name;
     $('.sr-variant', card).textContent = c.variant;
     $('.sr-line', card).textContent = c.line;
     card.style.setProperty('--paint', paint.light);
     const f = c.figures;
     $('.sr-figs', card).innerHTML = [
-      ['Torque', f.torque],
-      ['0 to 100', `${f.zero.toFixed(1)} s`],
-      ['Drive', f.drive],
-      [f.range !== '—' ? 'Range' : 'Engine', f.range !== '—' ? f.range : f.engine],
+      [`${f.zero.toFixed(1)} s`, '0 to 100'],
+      f.range !== '—' ? [f.range, 'Range'] : [f.power, 'Power'],
+      [f.torque, 'Torque'],
     ]
-      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+      .map(([v, k]) => `<div><dd>${v}</dd><dt>${k}</dt></div>`)
       .join('');
     const sw = $('.sr-paints', card);
     sw.dataset.swatchCar = c.id;
     swatches(sw, c);
-    odometer($('.odo', card), c.hp);
+    odometer($('.odo', card), String(c.hp).padStart(4, '0'));
     gsap.fromTo(card, { autoAlpha: 0, x: 40 }, { autoAlpha: 1, x: 0, duration: 0.7, ease: 'expo.out' });
-    gsap.fromTo($$('.sr-name, .sr-variant, .sr-ps, .sr-figs, .sr-line, .sr-paints, .sr-walk', card), { y: 16, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.04, ease: 'expo.out', delay: 0.05 });
+    gsap.fromTo($$('.sr-ps, .sr-maker, .sr-name, .sr-variant, .sr-line, .sr-figs, .sr-walk', card), { y: 16, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.04, ease: 'expo.out', delay: 0.05 });
     tick(0.1);
   }
   $('.sr-walk', card).addEventListener('click', () => shownCar >= 0 && openStudio(shownCar));
@@ -304,7 +311,11 @@ export function initShowroom(lenis) {
 
   // ---------------------------------------------------------------- the camera path
   const pose = (stop) => {
-    if (stop <= 0) return { p: new THREE.Vector3(0, 1.7, 23), t: new THREE.Vector3(0, 4.2, 0) };
+    if (stop <= 0) {
+      // straight on, far enough back that the doors, both wings and the row of cars all fit
+      const narrow = innerWidth < innerHeight;
+      return narrow ? { p: new THREE.Vector3(0, 2.6, 40), t: new THREE.Vector3(0, 3.6, 0) } : { p: new THREE.Vector3(0, 2.7, 27), t: new THREE.Vector3(0, 3.5, 0) };
+    }
     if (stop === 1) return { p: new THREE.Vector3(0, 1.75, 2.5), t: new THREE.Vector3(0, 2.6, -14) };
     if (stop >= STOPS - 1) return { p: new THREE.Vector3(0, 2.2, -64), t: new THREE.Vector3(0, 4.2, -HALL_LEN) };
     const i = stop - 2;
@@ -312,9 +323,11 @@ export function initShowroom(lenis) {
     const z = carZ(i);
     const narrow = innerWidth < innerHeight;
     const side = Math.sign(x);
-    // the car sits left of centre, so the card on the right never covers it; phones centre it
-    if (narrow) return { p: new THREE.Vector3(x * 0.15, 1.9, z + 8.2), t: new THREE.Vector3(x * 0.92, 0.45, z - 0.4) };
-    return { p: new THREE.Vector3(-side * 1.2, 1.5, z + 7.0), t: new THREE.Vector3(x + 2.0, 1.0, z - 0.4) };
+    // face the bay's light wall almost square on: the wall fills the left of the screen and the
+    // figures sit on the dark wall to its right. Screen-right is +z on the right wall, -z on the left.
+    const wallX = side * (HALL_W / 2 - 0.25);
+    if (narrow) return { p: new THREE.Vector3(-side * 6.6, 2.0, z - 0.6 + side * 1.9), t: new THREE.Vector3(wallX, 1.6, z - 0.6 + side * 1.9) };
+    return { p: new THREE.Vector3(-side * 6.6, 2.3, z - 0.6 + side * 3.2), t: new THREE.Vector3(wallX, 2.6, z - 0.6 + side * 4.1) };
   };
   const P = new THREE.Vector3();
   const T = new THREE.Vector3();
@@ -366,13 +379,23 @@ export function initShowroom(lenis) {
       const want = bay.open ? d < 0.62 : d < 0.38;
       if (want !== bay.open) {
         bay.open = want;
-        bay.blades.forEach((bl, k) =>
-          gsap.to(bl.rotation, { y: want ? 1.32 : 0, duration: want ? 0.9 : 0.6, delay: (want ? k : bay.blades.length - k) * 0.03, ease: want ? 'power3.out' : 'power2.inOut', overwrite: true }),
-        );
+        const nb = bay.blades.length;
+        bay.blades.forEach((bl, k) => {
+          const back = nb - 1 - k;
+          gsap.to(bl.rotation, { y: want ? 1.4 : 0, duration: want ? 0.7 : 0.5, delay: want ? back * 0.025 : 0.45 + k * 0.02, ease: 'power3.inOut', overwrite: true });
+          gsap.to(bl.position, { x: want ? BAY_W / 2 - 0.1 - back * 0.11 : bl.userData.x, duration: want ? 1.1 : 0.8, delay: want ? 0.35 + back * 0.02 : 0, ease: 'expo.inOut', overwrite: true });
+        });
         gsap.to(bay.wall.material.uniforms.power, { value: want ? 1 : 0.18, duration: 0.9, ease: 'power2.out', overwrite: true });
         if (want) clank(0.12, 1.3);
       }
       bay.sprite.u.glow.value = lerp(bay.sprite.u.glow.value, S.hover === bay.sprite ? 0.18 : 0, Math.min(1, dt * 8));
+      // a car from another bay that ends up right in front of the lens fades out of the way
+      const mp = bay.sprite.mesh.position;
+      const near = Math.hypot(camera.position.x - mp.x, camera.position.z - mp.z);
+      const fade = bay.i === S.active ? 1 : clamp((near - 5.5) / 2.5, 0, 1);
+      bay.sprite.u.opacity.value = lerp(bay.sprite.u.opacity.value, fade, Math.min(1, dt * 6));
+      bay.sprite.mesh.visible = bay.sprite.u.opacity.value > 0.02;
+      if (bay.sprite.shadow) bay.sprite.shadow.material.opacity = 0.85 * bay.sprite.u.opacity.value;
       bay.wall.material.uniforms.time.value = time;
     }
 
@@ -389,15 +412,15 @@ export function initShowroom(lenis) {
     intro.style.opacity = introA;
     intro.style.transform = `translateY(${(1 - introA) * -40}px)`;
     intro.style.visibility = introA <= 0.01 ? 'hidden' : 'visible';
+    cta.style.opacity = introA;
+    cta.style.visibility = intro.style.visibility;
     const dialA = clamp((s - 1.4) * 3, 0, 1) * clamp((8.6 - s) * 3, 0, 1);
     dial.style.opacity = dialA;
     dial.style.visibility = dialA > 0.01 ? 'visible' : 'hidden';
-    needle.style.left = `${clamp((s - 2) / 6, 0, 1) * 100}%`;
+    needle.style.left = `${4 + (clamp(s - 2, 0, 6) + 0.5) * (92 / 7)}%`;
     $$('button', list).forEach((btn, k) => btn.classList.toggle('on', k === active));
     dragHint.style.opacity = s > 0.6 && s < 1.4 ? 1 - Math.abs(s - 1) * 2.5 : 0;
 
-    // rain only outside
-    if (S.rain) updateRain(S.rain, dt, camera, clamp(1 - (s - 0.35) * 2.2, 0, 1));
 
     // hover
     S.hover = null;
@@ -433,31 +456,73 @@ function fixShapeUV(geo, w, h) {
   uv.needsUpdate = true;
 }
 
+// night sky: deep blue at the top, almost black at the horizon (drawn behind everything)
+function skyTexture() {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 512);
+  grd.addColorStop(0, '#04070d');
+  grd.addColorStop(0.25, '#0a1a2e');
+  grd.addColorStop(0.52, '#0b1b30');
+  grd.addColorStop(0.62, '#060b14');
+  grd.addColorStop(1, '#030508');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 4, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function facadeTexture() {
   const c = document.createElement('canvas');
   c.width = 2048;
   c.height = 1408;
   const g = c.getContext('2d');
-  g.fillStyle = '#121418';
+  const bg = g.createLinearGradient(0, 0, 0, c.height);
+  bg.addColorStop(0, '#1d2128');
+  bg.addColorStop(1, '#0e1013');
+  g.fillStyle = bg;
   g.fillRect(0, 0, c.width, c.height);
-  // brushed steel grain
-  for (let i = 0; i < 2200; i++) {
-    g.fillStyle = `rgba(255,255,255,${Math.random() * 0.025})`;
-    g.fillRect(Math.random() * c.width, Math.random() * c.height, 1, 30 + Math.random() * 120);
+  // a grid of glass tiles, lit a little from behind
+  for (let x = 0; x < c.width; x += 64) {
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(x, 0, 2, c.height);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(x + 2, 0, 3, c.height);
   }
-  g.fillStyle = '#f3f5f7';
+  for (let y = 0; y < c.height; y += 88) {
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillRect(0, y, c.width, 2);
+  }
+  for (let i = 0; i < 1600; i++) {
+    g.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`;
+    g.fillRect(Math.random() * c.width, Math.random() * c.height, 1, 20 + Math.random() * 90);
+  }
+  // the name, big and white, glowing a little into the tiles
+  g.fillStyle = '#f6f7f9';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '800 300px "Archivo Variable", Archivo, sans-serif';
-  if ('fontStretch' in g) g.fontStretch = 'ultra-expanded';
-  if ('letterSpacing' in g) g.letterSpacing = '20px';
-  let w = g.measureText('MAHINDRA').width;
-  if (w > c.width * 0.58) g.font = `800 ${Math.floor((300 * c.width * 0.58) / w)}px "Archivo Variable", Archivo, sans-serif`;
-  g.fillText('MAHINDRA', c.width / 2, c.height * 0.45);
-  g.font = '700 46px "Archivo Variable", Archivo, sans-serif';
-  if ('letterSpacing' in g) g.letterSpacing = '18px';
-  g.fillStyle = 'rgba(243,245,247,0.55)';
-  g.fillText('SHOWROOM · OPEN ALL NIGHT', c.width / 2, c.height * 0.56);
+  g.font = '800 330px "Archivo Variable", Archivo, sans-serif';
+  if ('fontStretch' in g) g.fontStretch = 'expanded';
+  if ('letterSpacing' in g) g.letterSpacing = '6px';
+  const w = g.measureText('MAHINDRA').width;
+  if (w > c.width * 0.7) g.font = `800 ${Math.floor((330 * c.width * 0.7) / w)}px "Archivo Variable", Archivo, sans-serif`;
+  g.shadowColor = 'rgba(255,255,255,0.55)';
+  g.shadowBlur = 40;
+  g.fillText('MAHINDRA', c.width / 2, c.height * 0.585);
+  g.shadowBlur = 0;
+  // the small blue sign under it
+  const sw = 150;
+  const sh = 84;
+  g.fillStyle = '#1c69d4';
+  g.fillRect(c.width / 2 - sw / 2 + 10, c.height * 0.585 + 150, sw, sh);
+  g.fillStyle = '#fff';
+  g.font = '700 44px "Archivo Variable", Archivo, sans-serif';
+  if ('fontStretch' in g) g.fontStretch = 'normal';
+  if ('letterSpacing' in g) g.letterSpacing = '0px';
+  g.fillText('Open', c.width / 2 + 10, c.height * 0.585 + 150 + sh / 2 + 2);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -510,49 +575,57 @@ function buildFacade(scene, S) {
   scene.add(pool);
 }
 
-function buildWings(scene, S) {
-  const glassTex = (() => {
+// long low wings either side of the doors: pale panels lit from above, a line of light along the roof
+function buildWings(scene) {
+  const panelTex = (() => {
     const c = document.createElement('canvas');
-    c.width = 512;
+    c.width = 1024;
     c.height = 256;
     const g = c.getContext('2d');
     const grd = g.createLinearGradient(0, 0, 0, 256);
-    grd.addColorStop(0, '#ffe7c2');
-    grd.addColorStop(0.55, '#ffcf94');
-    grd.addColorStop(1, '#6b4a2c');
+    grd.addColorStop(0, '#d9dde3');
+    grd.addColorStop(0.18, '#a9afb8');
+    grd.addColorStop(0.7, '#5d636c');
+    grd.addColorStop(1, '#2a2e34');
     g.fillStyle = grd;
-    g.fillRect(0, 0, 512, 256);
-    g.fillStyle = 'rgba(10,10,12,0.9)';
-    for (let x = 0; x <= 512; x += 64) g.fillRect(x - 3, 0, 6, 256);
-    g.fillRect(0, 0, 512, 8);
+    g.fillRect(0, 0, 1024, 256);
+    // thin seams every metre, a dark post every three
+    for (let x = 0; x <= 1024; x += 32) {
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(x, 0, 2, 256);
+    }
+    for (let x = 0; x <= 1024; x += 96) {
+      g.fillStyle = 'rgba(12,14,17,0.85)';
+      g.fillRect(x - 3, 10, 6, 246);
+    }
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.fillRect(0, 22, 1024, 3);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 8;
     return t;
   })();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.5, metalness: 0.8 });
+  const H = 3.7;
+  const LEN = 40;
+  const light = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.45, 2.6), toneMapped: false });
+  const halo = new THREE.MeshBasicMaterial({ color: 0xbcd0ff, map: bandTexture(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
   for (const sx of [-1, 1]) {
-    const cx = sx * (HALL_W / 2 + 4.6);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), new THREE.MeshBasicMaterial({ map: glassTex, toneMapped: false, color: new THREE.Color(0.9, 0.9, 0.9) }));
-    back.position.set(cx, 2.2, -4.5);
-    scene.add(back);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.3, 6), frameMat);
-    roof.position.set(cx, 4.55, -1.8);
-    scene.add(roof);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 1.2), toneMapped: false }));
-    strip.position.set(cx, 4.38, 1.15);
-    scene.add(strip);
-    for (const px of [-4.6, 4.6]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.4, 0.16), frameMat);
-      post.position.set(cx + px, 2.2, 1.1);
-      scene.add(post);
-    }
-    const id = sx < 0 ? 'be6' : 'scorpion';
-    const sp = carSprite(id, 'tq', { flip: sx > 0, follow: true });
-    sp.mesh.position.set(cx + sx * -0.3, 0, -2.2);
-    sp.u.tint.value.setRGB(1.0, 0.95, 0.88);
-    scene.add(sp.mesh);
-    scene.add(contactShadow(sp, cx + sx * -0.3, -2.2));
-    S.sprites.push(sp);
+    const cx = sx * (HALL_W / 2 + LEN / 2);
+    const tex = panelTex.clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(LEN / 32 * 3, 1);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(LEN, H), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.62, 0.64, 0.68) }));
+    wall.position.set(cx, H / 2, -0.6);
+    scene.add(wall);
+    // the roof edge: a bright tube with a soft halo
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(LEN, 0.09, 0.09), light);
+    tube.position.set(cx, H + 0.05, -0.5);
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(LEN, 1.1), halo);
+    glow.position.set(cx, H + 0.05, -0.45);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(LEN, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.35, 1.45), toneMapped: false }));
+    lower.position.set(cx, H - 0.32, -0.5);
+    scene.add(tube, glow, lower);
   }
 }
 
@@ -576,16 +649,22 @@ const wallFrag = /* glsl */ `
   uniform vec3 color; uniform float power; uniform float time; uniform sampler2D name; uniform float stripes;
   varying vec2 vUv;
   void main(){
-    vec2 c = vUv - vec2(0.5, 0.42);
-    float r = length(c * vec2(0.9, 1.25));
-    float glow = exp(-r * r * 4.0) * 1.6 + 0.25;
-    float sweep = 0.5 + 0.5 * sin(vUv.x * 6.0 - time * 0.6);
-    vec3 col = color * glow * (0.85 + 0.15 * sweep);
+    // a lit panel wall: brightest low down where the light sits, a faint grid of tiles,
+    // and the car's name in white across the top
+    vec2 c = vUv - vec2(0.45, 0.18);
+    float r = length(c * vec2(0.8, 1.1));
+    float glow = 0.62 + 0.55 * exp(-r * r * 3.0);
+    float sweep = 0.5 + 0.5 * sin(vUv.x * 5.0 - time * 0.5);
+    vec3 col = color * glow * (0.93 + 0.07 * sweep);
+    vec2 tile = fract(vUv * vec2(5.2, 3.5));
+    float seam = max(step(tile.x, 0.012), step(tile.y, 0.018));
+    col *= 1.0 - seam * 0.18;
     float s = step(0.5, fract(vUv.x * 18.0));
     col *= mix(1.0, s * 1.4 + 0.1, stripes);
+    col *= power * 1.25;
     float n = texture2D(name, vUv).a;
-    col = mix(col, col * 0.06, n * 0.92);
-    gl_FragColor = vec4(col * power * 1.8, 1.0);
+    col = mix(col, vec3(0.96, 0.95, 0.93) * (0.25 + 0.85 * power), n);
+    gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -600,27 +679,34 @@ function buildBay(scene, i, S) {
   g.rotation.y = -side * Math.PI / 2;
   scene.add(g);
 
-  const nameTex = textTexture(car.name.toUpperCase(), { w: 2048, h: 1024, size: 330, color: '#fff', y: 300 });
+  const nameTex = textTexture(car.name, { w: 2048, h: 1380, size: 520, color: '#fff', align: 'left', x: 150, y: 330, stretch: 112 });
   const wall = new THREE.Mesh(
-    new THREE.PlaneGeometry(7.6, 6.2),
+    new THREE.PlaneGeometry(BAY_W, WALL_H),
     new THREE.ShaderMaterial({
       vertexShader: wallVert,
       fragmentShader: wallFrag,
       uniforms: { color: { value: new THREE.Color(store.paintOf(car).light) }, power: { value: 0.18 }, time: { value: 0 }, name: { value: nameTex }, stripes: { value: 0 } },
     }),
   );
-  wall.position.y = 3.1;
+  wall.position.y = WALL_H / 2;
   g.add(wall);
   // louvre blades in front of the wall
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0x14171b, roughness: 0.4, metalness: 0.85 });
   const blades = [];
-  const n = 14;
-  const bw = 7.6 / n;
+  const n = 18;
+  const bw = BAY_W / n;
   for (let k = 0; k < n; k++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.96, 6.2, 0.06), bladeMat);
-    b.position.set(-3.8 + bw * (k + 0.5), 3.1, 0.25);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.96, WALL_H, 0.06), bladeMat);
+    b.position.set(-BAY_W / 2 + bw * (k + 0.5), WALL_H / 2, 0.25);
+    b.userData.x = b.position.x;
     g.add(b);
     blades.push(b);
+  }
+  // upright light strips at both edges of the bay
+  for (const ex of [-BAY_W / 2 - 0.12, BAY_W / 2 + 0.12]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, WALL_H, 0.06), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.4), toneMapped: false }));
+    strip.position.set(ex, WALL_H / 2, 0.35);
+    g.add(strip);
   }
   // a plinth line of light on the floor in front of the bay
   const line = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.02, 0.04), new THREE.MeshBasicMaterial({ color: new THREE.Color(store.paintOf(car).light).multiplyScalar(2), toneMapped: false }));
@@ -628,9 +714,10 @@ function buildBay(scene, i, S) {
   g.add(line);
 
   const sp = carSprite(car, 'tq', { flip: side > 0 });
-  sp.mesh.position.set(x, 0, z);
+  const cz = z - 0.6 + side * 1.9;
+  sp.mesh.position.set(x, 0, cz);
   scene.add(sp.mesh);
-  scene.add(contactShadow(sp, x, z));
+  scene.add(contactShadow(sp, x, cz));
   S.sprites.push(sp);
 
   const bay = { i, car, wall, blades, sprite: sp, open: false, line };
@@ -641,51 +728,4 @@ function buildBay(scene, i, S) {
     line.material.color.copy(c).multiplyScalar(2);
   });
   return bay;
-}
-
-function buildRain(scene, S) {
-  const n = isTouch ? 900 : 2200;
-  const pos = new Float32Array(n * 6);
-  const vel = new Float32Array(n);
-  const box = { x: 40, y: 22, z: 40 };
-  for (let i = 0; i < n; i++) {
-    const x = (Math.random() - 0.5) * box.x;
-    const y = Math.random() * box.y;
-    const z = Math.random() * box.z - 6;
-    pos.set([x, y, z, x - 0.03, y + 0.45, z], i * 6);
-    vel[i] = 14 + Math.random() * 6;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.LineBasicMaterial({ color: 0x9fb2d6, transparent: true, opacity: 0.35, depthWrite: false });
-  const lines = new THREE.LineSegments(geo, mat);
-  lines.frustumCulled = false;
-  scene.add(lines);
-  S.rain = { lines, pos, vel, n, box };
-}
-function updateRain(R, dt, cam, amount) {
-  R.lines.visible = amount > 0.01;
-  if (!R.lines.visible) return;
-  R.lines.material.opacity = 0.35 * amount;
-  const p = R.pos;
-  for (let i = 0; i < R.n; i++) {
-    const o = i * 6;
-    const dy = R.vel[i] * dt;
-    p[o + 1] -= dy;
-    p[o + 4] -= dy;
-    p[o] -= dy * 0.06;
-    p[o + 3] -= dy * 0.06;
-    if (p[o + 1] < 0) {
-      const x = cam.position.x + (Math.random() - 0.5) * R.box.x;
-      const z = cam.position.z - Math.random() * R.box.z + 6;
-      const y = R.box.y * (0.6 + Math.random() * 0.4);
-      p[o] = x;
-      p[o + 1] = y;
-      p[o + 2] = z;
-      p[o + 3] = x - 0.03;
-      p[o + 4] = y + 0.45;
-      p[o + 5] = z;
-    }
-  }
-  R.lines.geometry.attributes.position.needsUpdate = true;
 }

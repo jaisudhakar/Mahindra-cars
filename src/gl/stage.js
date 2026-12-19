@@ -209,6 +209,8 @@ const FloorShader = {
     tile: { value: 2.0 },
     lineAmt: { value: 0.35 },
     fadeFar: { value: 60 },
+    ripple: { value: 0.02 },
+    patchy: { value: 1.0 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -232,6 +234,8 @@ const FloorShader = {
     uniform float tile;
     uniform float lineAmt;
     uniform float fadeFar;
+    uniform float ripple;
+    uniform float patchy;
     varying vec4 vUv;
     varying vec2 vPos;
     varying float vDist;
@@ -239,7 +243,7 @@ const FloorShader = {
       vec3 n = texture2D(tNoise, vPos * 0.11).rgb - 0.5;
       vec3 n2 = texture2D(tNoise, vPos * 0.023).rgb;
       vec4 uv = vUv;
-      uv.xy += n.xy * 0.02 * uv.w;
+      uv.xy += n.xy * ripple * uv.w;
       vec3 acc = vec3(0.0);
       float b = blur * uv.w * (0.6 + n2.r);
       for (int i = -2; i <= 2; i++) {
@@ -250,7 +254,7 @@ const FloorShader = {
       acc /= 25.0;
       vec2 g = abs(fract(vPos / tile) - 0.5);
       float line = smoothstep(0.488, 0.5, max(g.x, g.y));
-      float wet = 0.65 + 0.35 * smoothstep(0.3, 0.7, n2.g);
+      float wet = mix(1.0, 0.65 + 0.35 * smoothstep(0.3, 0.7, n2.g), patchy);
       vec3 col = base * (1.0 - line * lineAmt) + acc * strength * wet * color;
       col *= mix(1.0, 0.0, smoothstep(fadeFar * 0.6, fadeFar, vDist));
       gl_FragColor = vec4(col, 1.0);
@@ -259,7 +263,7 @@ const FloorShader = {
     }`,
 };
 
-export function wetFloor(w, d, { size = 1024, strength = 0.55, blur = 0.006, base = 0x07080a, tile = 2, lineAmt = 0.35, fadeFar = 60 } = {}) {
+export function wetFloor(w, d, { size = 1024, strength = 0.55, blur = 0.006, base = 0x07080a, tile = 2, lineAmt = 0.35, fadeFar = 60, ripple = 0.02, patchy = 1 } = {}) {
   const geo = new THREE.PlaneGeometry(w, d);
   const r = Math.min(size, isTouch ? 512 : size);
   const floor = new Reflector(geo, { textureWidth: r, textureHeight: r, clipBias: 0.003, shader: FloorShader, color: 0xffffff, multisample: 0 });
@@ -272,6 +276,8 @@ export function wetFloor(w, d, { size = 1024, strength = 0.55, blur = 0.006, bas
   u.tile.value = tile;
   u.lineAmt.value = lineAmt;
   u.fadeFar.value = fadeFar;
+  u.ripple.value = ripple;
+  u.patchy.value = patchy;
   return floor;
 }
 

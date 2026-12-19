@@ -13,21 +13,31 @@ import { openStudio } from './studio.js';
 
 const BAY = 3.1;
 
-function asphalt() {
+// pale polished concrete, with faint trowel marks
+function concrete() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const g = c.getContext('2d');
-  g.fillStyle = '#6e7174';
+  g.fillStyle = '#eef0f3';
   g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 26000; i++) {
-    const v = 80 + Math.random() * 90;
-    g.fillStyle = `rgba(${v},${v},${v + 4},${Math.random() * 0.35})`;
+  for (let i = 0; i < 18000; i++) {
+    const v = 214 + Math.random() * 34;
+    g.fillStyle = `rgba(${v},${v},${v + 3},${Math.random() * 0.25})`;
     g.fillRect(Math.random() * 512, Math.random() * 512, 1.5, 1.5);
+  }
+  for (let i = 0; i < 40; i++) {
+    g.strokeStyle = `rgba(200,204,210,${0.05 + Math.random() * 0.06})`;
+    g.lineWidth = 8 + Math.random() * 30;
+    g.beginPath();
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    g.arc(x, y, 60 + Math.random() * 120, Math.random() * 6, Math.random() * 6 + 1.2);
+    g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(8, 8);
+  t.repeat.set(6, 6);
   t.anisotropy = 8;
   return t;
 }
@@ -36,10 +46,10 @@ export function initAllSeven() {
   const section = $('#allseven');
   const el = $('[data-pane="allseven"]', section);
   const big = $('.as-big', section);
-  const timeEl = $('.as-time', section);
+  const sub = $('.as-sub', section);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x05070a);
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 200);
+  const camera = new THREE.PerspectiveCamera(24, 1, 1, 300);
   const pane = addPane({ el, section, scene, camera, ready: false });
   const lot = new THREE.Group();
   scene.add(lot);
@@ -48,96 +58,86 @@ export function initAllSeven() {
   document.fonts.load('800 100px "Archivo Variable"').catch(() => {}).then(() => enqueue(
     'allseven',
     function* () {
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial({ map: asphalt(), color: 0xffffff }));
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshBasicMaterial({ map: concrete(), color: 0xffffff }));
       ground.rotation.x = -Math.PI / 2;
       lot.add(ground);
       A.groundMat = ground.material;
-      // bay lines and the kerb
-      const lineMat = new THREE.MeshBasicMaterial({ color: 0xe8e9ea, transparent: true, opacity: 0.85 });
+      // a slim post between every bay, standing on a short foot
+      A.postMat = new THREE.MeshBasicMaterial({ color: 0xb9bec6 });
+      const half = (CARS.length * BAY) / 2;
       for (let i = 0; i <= CARS.length; i++) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 5.6), lineMat);
-        m.rotation.x = -Math.PI / 2;
-        m.position.set((i - CARS.length / 2) * BAY, 0.01, 0.3);
-        lot.add(m);
+        const x = i * BAY - half;
+        const post = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 5.2), A.postMat);
+        post.rotation.x = -Math.PI / 2;
+        post.position.set(x, 0.01, 0.55);
+        lot.add(post);
+        const foot = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.08), A.postMat);
+        foot.rotation.x = -Math.PI / 2;
+        foot.position.set(x, 0.01, 3.15);
+        lot.add(foot);
       }
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(CARS.length * BAY + 0.12, 0.12), lineMat);
-      back.rotation.x = -Math.PI / 2;
-      back.position.set(0, 0.01, 3.1);
-      lot.add(back);
-      const kerb = new THREE.Mesh(new THREE.BoxGeometry(CARS.length * BAY + 8, 0.2, 0.5), new THREE.MeshBasicMaterial({ color: 0xa9abad }));
-      kerb.position.set(0, 0.1, 4.2);
-      lot.add(kerb);
-      const verge = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), new THREE.MeshBasicMaterial({ color: 0x2f3a2a }));
-      verge.rotation.x = -Math.PI / 2;
-      verge.position.set(0, 0.005, 19.45);
-      lot.add(verge);
-      A.verge = verge.material;
       yield;
 
       CARS.forEach((car, i) => {
         const x = (i - (CARS.length - 1) / 2) * BAY;
+        // each car parks nose down the page; its group turns it round
+        const g = new THREE.Group();
+        g.position.set(x, 0, 0.6);
+        g.rotation.y = Math.PI;
+        lot.add(g);
         const sp = carSprite(car, 'top', { follow: true });
-        sp.mesh.position.set(x, 0.03, 0.6);
-        lot.add(sp.mesh);
+        sp.mesh.scale.setScalar(1.18);
+        sp.mesh.position.set(0, 0.03, 0);
+        g.add(sp.mesh);
         const sh = new THREE.Mesh(
-          new THREE.PlaneGeometry(car.dims.W * 1.5, car.dims.L * 1.2),
-          new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false }),
+          new THREE.PlaneGeometry(car.dims.W * 1.9, car.dims.L * 1.45),
+          new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false }),
         );
         sh.rotation.x = -Math.PI / 2;
-        sh.position.set(x, 0.02, 0.6);
-        lot.add(sh);
-        const nose = 0.6 - car.dims.L / 2;
-        // two headlight beams thrown forward on the tarmac
-        const bm = new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff1d6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-        const beams = new THREE.Group();
+        sh.position.set(0, 0.02, 0);
+        g.add(sh);
+        const L = car.dims.L * 1.18;
+        const Wd = car.dims.W * 1.18;
+        const nose = -L / 2;
+        // two headlight beams thrown forward on the floor
+        const bm = new THREE.MeshBasicMaterial({ map: beamTexture(), color: 0xfff4e2, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
         for (const s of [-1, 1]) {
-          const b = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 8), bm);
+          const b = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 10), bm);
           b.geometry.rotateX(-Math.PI / 2);
           b.geometry.rotateY(Math.PI);
-          b.position.set(x + s * car.dims.W * 0.3, 0.04, nose - 4.0 + 0.1);
-          beams.add(b);
+          b.position.set(s * Wd * 0.3, 0.04, nose - 5 + 0.15);
+          g.add(b);
         }
-        lot.add(beams);
-        // the name painted on the ground ahead
+        // a red glow from the tail lights
+        const tail = new THREE.Mesh(
+          new THREE.PlaneGeometry(Wd * 2.2, 2.2),
+          new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xff2a1a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+        );
+        tail.rotation.x = -Math.PI / 2;
+        tail.position.set(0, 0.035, L / 2 + 0.1);
+        g.add(tail);
+        // the name on the floor under the bay
         const nameMat = new THREE.MeshBasicMaterial({
-          map: textTexture(car.name.toUpperCase(), { w: 1024, h: 256, size: 170, color: '#ffffff' }),
-          color: new THREE.Color(store.paintOf(car).light),
+          map: textTexture(car.name, { w: 1024, h: 256, size: 150, color: '#ffffff' }),
+          color: new THREE.Color(0x5d636c),
           transparent: true,
-          opacity: 0.12,
           depthWrite: false,
         });
-        const name = new THREE.Mesh(new THREE.PlaneGeometry(BAY * 0.96, BAY * 0.24), nameMat);
+        const label = new THREE.Group();
+        label.position.set(x, 0.05, 4.15);
+        const name = new THREE.Mesh(new THREE.PlaneGeometry(BAY * 1.1, BAY * 0.275), nameMat);
         name.rotation.x = -Math.PI / 2;
-        name.rotation.z = Math.PI / 2;
-        name.position.set(x, 0.05, nose - 3.6);
-        lot.add(name);
-        A.cars.push({ car, sp, beams: bm, name: nameMat, shadow: sh, on: false, x });
+        label.add(name);
+        lot.add(label);
+        A.cars.push({ car, sp, beams: bm, tail: tail.material, name: nameMat, label, shadow: sh, on: false, x });
       });
-      // street lamps along the far side
-      for (let k = -3; k <= 3; k += 2) {
-        const pool = new THREE.Mesh(
-          new THREE.PlaneGeometry(14, 14),
-          new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffb36b, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
-        );
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(k * 4.6, 0.03, -10);
-        lot.add(pool);
-        const head = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), new THREE.MeshBasicMaterial({ color: 0x222222 }));
-        head.rotation.x = -Math.PI / 2;
-        head.position.set(k * 4.6, 0.06, -10);
-        lot.add(head);
-        A.lamps.push({ pool: pool.material, head: head.material });
-      }
       yield;
       pane.ready = true;
     },
     2,
   ));
-  store.on((e) => {
-    if (e.type !== 'paint') return;
-    const c = A.cars.find((x) => x.car.id === e.id);
-    c?.name.color.set(store.paintOf(c.car).light);
-  });
+  // the paint you pick doesn't change the label, which stays grey by day and white at night
+  store.on(() => {});
 
   // pointer: hover a car to read its name; click to walk round it
   const ray = new THREE.Raycaster();
@@ -150,69 +150,81 @@ export function initAllSeven() {
   el.parentElement.addEventListener('click', () => A.hover >= 0 && openStudio(A.hover));
 
   const DAY = new THREE.Color(1, 1, 1);
-  const NIGHT = new THREE.Color(0.14, 0.16, 0.22);
-  const TINT_N = new THREE.Color(0.3, 0.33, 0.45);
+  const NIGHT = new THREE.Color(0.026, 0.029, 0.036);
+  const TINT_N = new THREE.Color(0.5, 0.52, 0.62);
+  const NAME_D = new THREE.Color(0x5d636c);
+  const NAME_N = new THREE.Color(0xf4f5f7);
+  const NAME_H = new THREE.Color(0x1f5bd6);
+  const POST_D = new THREE.Color(0xb9bec6);
+  const POST_N = new THREE.Color(0x3a3e46);
   const tmpC = new THREE.Color();
   const look = new THREE.Vector2();
+  const ink = (k) => {
+    const v = Math.round(lerp(11, 244, k));
+    return `rgb(${v},${v},${Math.round(lerp(14, 247, k))})`;
+  };
 
-  pane.update = (dt, p, rect, time) => {
+  pane.update = (dt, p, rect) => {
     const narrow = rect.width < rect.height;
     lot.rotation.y = narrow ? -Math.PI / 2 : 0;
-    // fit the lot to the pane
-    const span = CARS.length * BAY + 3;
     const fov = (camera.fov * Math.PI) / 180;
-    const fitW = span / (2 * Math.tan(fov / 2) * camera.aspect);
-    const fitH = (span * 0.62) / (2 * Math.tan(fov / 2));
-    const h = narrow ? (span / (2 * Math.tan(fov / 2))) * 1.22 : Math.max(fitW, fitH) * 1.04;
-    if (!isTouch) look.lerp(A.mouse, 0.05);
-    camera.position.set(look.x * 2.4, h, (narrow ? 0 : 3.5) + -look.y * 2.4 + 3);
+    const t = 2 * Math.tan(fov / 2);
+    // fit the row across the screen, high up, leaving the bottom for the words
+    const span = CARS.length * BAY + 0.9;
+    let h;
+    let lz;
+    let lx = 0;
+    if (narrow) {
+      // the row runs down the screen, names to the left of the cars
+      const visH = Math.max(span / 0.7, 12.5 / camera.aspect);
+      h = visH / t;
+      lx = -0.9;
+      lz = (0.5 - 0.39) * visH;
+    } else {
+      const visW = span / 0.94;
+      h = visW / (t * camera.aspect);
+      const visH = visW / camera.aspect;
+      lz = 0.75 + (0.5 - 0.27) * visH;
+    }
+    if (!isTouch) look.lerp(A.pointer ? A.mouse : look.set(0, 0), 0.05);
+    camera.position.set(lx + look.x * 0.4, h, lz - look.y * 0.4 + 0.01);
     camera.up.set(0, 0, -1);
-    camera.lookAt(look.x * 0.6, 0, narrow ? 0 : 1.6);
+    camera.lookAt(lx, 0, lz);
+    for (const c of A.cars) c.label.rotation.y = narrow ? Math.PI / 2 : 0;
 
-    // the clock: 16:30 to 22:00
-    const night = smooth(clamp((p - 0.12) / 0.55, 0, 1));
-    const mins = 16 * 60 + 30 + p * 330;
-    const hh = Math.floor(mins / 60);
-    const mm = Math.floor(mins % 60);
-    const word = night < 0.2 ? 'Afternoon' : night < 0.5 ? 'Golden hour' : night < 0.8 ? 'Dusk' : 'Night';
-    const ts = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${word}`;
-    if (ts !== timeEl.textContent) timeEl.textContent = ts;
-    // golden hour warms the light before it fades
-    const warm = Math.sin(clamp(night * 1.6, 0, 1) * Math.PI) * 0.35;
+    // the clock runs from afternoon to night as you scroll
+    const night = smooth(clamp((p - 0.15) / 0.5, 0, 1));
     tmpC.copy(DAY).lerp(NIGHT, night);
-    tmpC.r += warm * 0.25 * (1 - night);
-    tmpC.b -= warm * 0.2 * (1 - night);
     A.groundMat.color.copy(tmpC);
-    A.verge.color.setRGB(0.18, 0.23, 0.16).multiplyScalar(1 - night * 0.8);
-    scene.background.setRGB(0.02, 0.027, 0.04);
+    A.postMat.color.copy(POST_D).lerp(POST_N, night);
+    scene.background.copy(tmpC).multiplyScalar(0.93);
+    const col = ink(night);
+    if (col !== A.ink) {
+      A.ink = col;
+      big.style.color = col;
+      sub.style.color = col;
+    }
 
-    let lit = -1;
     A.cars.forEach((c, i) => {
-      const on = p > 0.4 + i * 0.06;
+      const on = p > 0.42 + i * 0.05;
       if (on !== c.on) {
         c.on = on;
         if (on) {
           tick(0.12);
           // flick on, like real lamps warming up
-          gsap.timeline().to(c.beams, { opacity: 0.9, duration: 0.05 }).to(c.beams, { opacity: 0.2, duration: 0.06 }).to(c.beams, { opacity: 0.95, duration: 0.4, ease: 'power2.out' });
-          gsap.to(c.name, { opacity: 1, duration: 0.8, delay: 0.1 });
+          gsap.timeline().to(c.beams, { opacity: 0.4, duration: 0.05 }).to(c.beams, { opacity: 0.1, duration: 0.06 }).to(c.beams, { opacity: 0.42, duration: 0.4, ease: 'power2.out' });
+          gsap.to(c.tail, { opacity: 0.55, duration: 0.6 });
         } else {
           gsap.to(c.beams, { opacity: 0, duration: 0.3 });
-          gsap.to(c.name, { opacity: 0.12, duration: 0.3 });
+          gsap.to(c.tail, { opacity: 0, duration: 0.3 });
         }
       }
-      if (on) lit = i;
       c.sp.u.tint.value.copy(DAY).lerp(TINT_N, night);
-      c.sp.u.tint.value.r += warm * 0.2 * (1 - night);
-      c.sp.u.glow.value = lerp(c.sp.u.glow.value, A.hover === i ? 0.25 : 0, 0.15);
-      // the day shadow leans with the sun, the night one sits under the car
-      c.shadow.position.x = c.x + (1 - night) * 0.6;
-      c.shadow.material.opacity = 0.75 - night * 0.3;
+      c.sp.u.glow.value = lerp(c.sp.u.glow.value, A.hover === i ? 0.2 : 0, 0.15);
+      c.name.color.copy(NAME_D).lerp(NAME_N, night);
+      if (A.hover === i) c.name.color.lerp(NAME_H, 0.8 - night * 0.4);
+      c.shadow.material.opacity = 0.55 - night * 0.2;
     });
-    for (const l of A.lamps) {
-      l.pool.opacity = clamp((night - 0.55) * 2.2, 0, 1) * 0.55;
-      l.head.color.setRGB(0.13, 0.13, 0.13).lerp(new THREE.Color(1.5, 1.2, 0.8), clamp((night - 0.55) * 2.2, 0, 1));
-    }
 
     A.hover = -1;
     if (A.pointer) {
@@ -221,11 +233,5 @@ export function initAllSeven() {
       if (hits.length) A.hover = A.cars.findIndex((c) => c.sp.mesh === hits[0].object);
     }
     el.parentElement.style.cursor = A.hover >= 0 ? 'pointer' : '';
-    const show = A.hover >= 0 ? CARS[A.hover].name : lit >= 0 ? CARS[lit].name : 'All seven';
-    if (show !== A.shown) {
-      A.shown = show;
-      big.textContent = show;
-      gsap.fromTo(big, { yPercent: 30, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.5, ease: 'expo.out' });
-    }
   };
 }

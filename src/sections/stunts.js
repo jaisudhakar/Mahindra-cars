@@ -8,14 +8,14 @@ import { tyre, whoosh } from '../audio.js';
 
 const BASE = import.meta.env.BASE_URL + 'img/stunts/';
 const STUNTS = [
-  { f: 'stunt1_drift', car: 'Thar', title: 'Dust drift', where: 'Jaisalmer, golden hour' },
-  { f: 'stunt2_splash', car: 'Scorpio-N', title: 'River crossing', where: 'Coorg, after the rain' },
-  { f: 'stunt3_crawl', car: 'Thar ROXX', title: 'Rock crawl', where: 'Spiti, 4,000 m up' },
-  { f: 'stunt4_gravel', car: 'XUV700', title: 'Forest stage', where: 'Gravel, flat out' },
-  { f: 'stunt5_slide', car: 'BE 6', title: 'Wet circuit', where: 'Night, full lock' },
-  { f: 'stunt6_dune', car: 'Thar', title: 'Dune jump', where: 'Thar desert, all four off' },
-  { f: 'stunt7_puddle', car: 'XUV 3XO', title: 'Monsoon street', where: 'Mumbai, neon and rain' },
-  { f: 'stunt8_hairpin', car: 'XEV 9e', title: 'Dawn hairpin', where: 'Western Ghats, first light' },
+  { f: 'stunt1_drift', car: 'Thar', title: 'Dust drift', where: 'Jaisalmer, golden hour', text: 'Tail out on loose sand, front wheels pointing the other way.' },
+  { f: 'stunt2_splash', car: 'Scorpio-N', title: 'River crossing', where: 'Coorg, after the rain', text: 'Bow wave out front and no lifting off.' },
+  { f: 'stunt3_crawl', car: 'Thar ROXX', title: 'Rock crawl', where: 'Spiti, 4,000 m up', text: 'Slow, steady and one wheel looking for grip.' },
+  { f: 'stunt4_gravel', car: 'XUV700', title: 'Forest stage', where: 'Gravel, flat out', text: 'Gravel spraying off the outside wheels at the apex.' },
+  { f: 'stunt5_slide', car: 'BE 6', title: 'Wet circuit', where: 'Night, full lock', text: 'Full lock on a wet track, all of it under the lights.' },
+  { f: 'stunt6_dune', car: 'Thar', title: 'Dune jump', where: 'Thar desert, all four off', text: 'Over the crest with all four wheels in the air.' },
+  { f: 'stunt7_puddle', car: 'XUV 3XO', title: 'Monsoon street', where: 'Mumbai, neon and rain', text: 'A wall of spray from the puddle by the kerb.' },
+  { f: 'stunt8_hairpin', car: 'XEV 9e', title: 'Dawn hairpin', where: 'Western Ghats, first light', text: 'Turned in early, the tail stepping out on the climb.' },
 ];
 
 export function initStunts() {
@@ -31,7 +31,7 @@ export function initStunts() {
     const el = document.createElement('div');
     el.className = 'st-card';
     el.setAttribute('role', 'listitem');
-    el.innerHTML = `<i class="pin"></i><div class="tail"><img src="${BASE}${s.f}_s.webp" alt="${s.car}: ${s.title}" draggable="false" loading="lazy" /><p class="cap"><b>${s.title}</b>${s.car} · ${s.where}</p></div>`;
+    el.innerHTML = `<div class="tail"><img src="${BASE}${s.f}_s.webp" alt="${s.car}: ${s.title}" draggable="false" loading="lazy" /><span class="no tab">${String(i + 1).padStart(2, '0')}</span><div class="cap"><h3>${s.title}</h3><p class="tx">${s.text}</p><p class="by"><b>${s.car}</b><br />${s.where}</p></div><span class="open">Open</span></div>`;
     track.append(el);
     return { el, s, i, ang: 0, vel: 0, k: 70 + ((i * 53) % 7) * 16, damp: 7 + (i % 3) * 2, x: 0, y: 0, color: ASSETS.stunts[s.f]?.color || '#333' };
   });
@@ -40,28 +40,39 @@ export function initStunts() {
   let W = 0;
   let H = 0;
   let cw = 0;
+  let ch = 0;
   let gap = 0;
   let total = 0;
   const roadY = (x) => {
     const u = x / Math.max(W, 1100);
-    return H * 0.57 + Math.min(W, H) * 0.09 * (Math.sin(u * Math.PI * 2 * 0.85 + 0.6) + 0.45 * Math.sin(u * Math.PI * 5.2));
+    return H * (W < 700 ? 0.8 : 0.83) + Math.min(W, H) * 0.06 * (Math.sin(u * Math.PI * 2 * 0.85 + 0.6) + 0.45 * Math.sin(u * Math.PI * 5.2));
   };
   function layout() {
     const r = stick.getBoundingClientRect();
     W = r.width;
     H = r.height;
     cw = cards[0].el.offsetWidth;
-    gap = cw * (isTouch && W < 700 ? 0.22 : 0.32);
+    ch = cards[0].el.offsetHeight;
+    gap = cw * (W < 700 ? 0.12 : 0.08);
     total = cards.length * (cw + gap);
     smokeCv.width = W;
     smokeCv.height = H;
-    // redraw the road from the same curve
-    let d = '';
-    for (let x = -40; x <= W + 40; x += 20) d += `${x === -40 ? 'M' : 'L'}${((x / W) * 2000).toFixed(1)} ${((roadY(x) - H * 0.22) / (H * 0.7)) * 600 + 40}`;
-    road.querySelectorAll('.road-base, .road-kerb, .road-line').forEach((p) => p.setAttribute('d', d));
-    let d2 = '';
-    for (let x = -40; x <= W + 40; x += 20) d2 += `${x === -40 ? 'M' : 'L'}${((x / W) * 2000).toFixed(1)} ${((roadY(x) - H * 0.22) / (H * 0.7)) * 600 + 130}`;
-    road.querySelector('#road-text').setAttribute('d', d2);
+    // redraw the road from the same curve: the band, the kerb on its lower edge, the words on it
+    road.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const band = Math.max(70, Math.min(150, H * 0.13));
+    const path = (dy) => {
+      let d = '';
+      for (let x = -60; x <= W + 60; x += 16) d += `${x === -60 ? 'M' : 'L'}${x} ${(roadY(x) + dy).toFixed(1)}`;
+      return d;
+    };
+    road.querySelector('.road-base').setAttribute('d', path(band * 0.42));
+    road.querySelector('.road-base').style.strokeWidth = band;
+    road.querySelectorAll('.road-kerb, .road-kerb2').forEach((p) => {
+      p.setAttribute('d', path(band * 0.92));
+      p.style.strokeWidth = band * 0.12;
+    });
+    road.querySelector('#road-text').setAttribute('d', path(band * 0.66));
+    road.querySelector('text').style.fontSize = `${band * 0.5}px`;
   }
   addEventListener('resize', layout);
 
@@ -72,6 +83,7 @@ export function initStunts() {
   let drag = null;
   let lastMove = 0;
   stick.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
     drag = { x: e.clientX, y: e.clientY, off, t: performance.now(), moved: 0, axis: null, id: e.pointerId };
     target = null;
   });
@@ -112,6 +124,14 @@ export function initStunts() {
   };
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
+  const nudge = (dir) => {
+    const step = cw + gap;
+    target = Math.round(((target ?? off) - W / 2 + cw / 2) / step) * step + W / 2 - cw / 2 + dir * step;
+    vel = dir * 8;
+    whoosh(0.5, 0.08);
+  };
+  $('.st-prev', sec).addEventListener('click', () => nudge(1));
+  $('.st-next', sec).addEventListener('click', () => nudge(-1));
   sec.addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       off -= e.deltaX;
@@ -151,7 +171,7 @@ export function initStunts() {
       let x = (((c.i * step + off) % total) + total) % total - step;
       c.x = x;
       const cx = x + cw / 2;
-      c.y = roadY(cx) - cw * 0.66;
+      c.y = roadY(cx) - ch + ch * 0.06;
       // a spring per card: the faster you throw, the further the tail swings out
       const want = clamp(-vel * 0.9, -38, 38);
       const acc = (want - c.ang) * c.k - c.vel * c.damp;
@@ -166,14 +186,14 @@ export function initStunts() {
       }
       // smoke from the swinging tails
       if (Math.abs(vel) > 6 && Math.random() < 0.5 && !reducedMotion) {
-        const tailX = cx + Math.sin((c.ang * Math.PI) / 180) * cw * 1.2;
-        puffs.push({ x: tailX, y: c.y + cw * 1.35, r: 8 + Math.random() * 12, a: 0.22, vx: -vel * 0.15 + (Math.random() - 0.5), vy: -0.4 - Math.random() * 0.6 });
+        const tailX = cx - Math.sin((c.ang * Math.PI) / 180) * cw * 0.8;
+        puffs.push({ x: tailX, y: c.y + ch, r: 10 + Math.random() * 14, a: 0.24, vx: -vel * 0.15 + (Math.random() - 0.5), vy: -0.4 - Math.random() * 0.6 });
         if (Math.random() < 0.15) marks.push({ x: tailX, y: roadY(tailX) + 20 + (Math.random() - 0.5) * 30, w: Math.min(120, Math.abs(vel) * 6), a: 0.35, dir: Math.sign(vel) });
       }
     }
     if (bestCard && bestCard.i !== mid) {
       mid = bestCard.i;
-      gsap.to(sec, { backgroundColor: shade(bestCard.color, 0.28), duration: 0.8, overwrite: true });
+      gsap.to(sec, { backgroundColor: tintPurple(bestCard.color), duration: 0.8, overwrite: true });
     }
     if (Math.abs(vel) > 14 && Math.random() < 0.04) tyre(0.5, 0.08);
 
@@ -296,10 +316,11 @@ export function initStunts() {
   }
 }
 
-function shade(hex, k) {
+// the room's purple, nudged a fifth of the way towards the photo's own colour
+function tintPurple(hex) {
   const n = parseInt(hex.slice(1), 16);
-  const r = Math.round(((n >> 16) & 255) * k);
-  const g = Math.round(((n >> 8) & 255) * k);
-  const b = Math.round((n & 255) * k);
-  return `rgb(${r},${g},${b})`;
+  const base = [84, 62, 150];
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const m = base.map((v, j) => Math.round(v * 0.8 + c[j] * 0.2));
+  return `rgb(${m.join(',')})`;
 }

@@ -1,8 +1,9 @@
 // The wind tunnel. A side photograph of the car, lit by a light front that sweeps nose to tail,
 // with smoke lines bent by the car's own roof line (traced from the photo's silhouette).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gsap } from 'gsap';
-import { addPane, enqueue, isTouch, reducedMotion } from '../gl/stage.js';
+import { addPane, enqueue, isTouch, reducedMotion, wetFloor } from '../gl/stage.js';
 import { glowTexture, textTexture } from '../gl/textures.js';
 import { carSprite, info } from '../gl/sprite.js';
 import { byId } from '../data/cars.js';
@@ -14,7 +15,26 @@ const X0 = -10;
 const X1 = 10;
 const STEP = 0.06;
 const NX = Math.round((X1 - X0) / STEP) + 1;
-const LINES = isTouch ? 16 : 24;
+const LINES = isTouch ? 28 : 54;
+const STREAKS = isTouch ? 160 : 420;
+
+// deep navy: lighter in the middle where the light falls, near black at the top
+function navySky() {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 512);
+  grd.addColorStop(0, '#020812');
+  grd.addColorStop(0.45, '#0a1c38');
+  grd.addColorStop(0.7, '#0b1f3c');
+  grd.addColorStop(1, '#040b18');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 4, 512);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 const lineVert = /* glsl */ `
   attribute float along;
@@ -37,14 +57,18 @@ const lineFrag = /* glsl */ `
     float fade = smoothstep(${X0.toFixed(1)}, ${(X0 + 3).toFixed(1)}, vAlong) * (1.0 - smoothstep(${(X1 - 3).toFixed(1)}, ${X1.toFixed(1)}, vAlong));
     float head = 1.0 - smoothstep(front - 0.6, front, vAlong);
     float a = puff * fade * head * opacity;
-    gl_FragColor = vec4(vec3(0.82, 0.9, 1.0) * a, a);
+    float low = 1.0 - smoothstep(0.0, ${(LINES * 0.45).toFixed(1)}, vLane);
+    vec3 col = mix(vec3(0.42, 0.66, 1.0), vec3(0.88, 0.93, 1.0), 0.5 + 0.5 * sin(vLane * 2.1));
+    float wake = smoothstep(2.0, 4.5, vAlong) * low;
+    col = mix(col, vec3(1.0, 0.18, 0.2), wake * 0.85);
+    gl_FragColor = vec4(col * a, a);
   }`;
 
 export function initTunnel() {
   const section = $('#tunnel');
   const el = $('[data-pane="tunnel"]', section);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05070a);
+  scene.background = navySky();
   const camera = new THREE.PerspectiveCamera(isTouch ? 52 : 34, 1, 0.1, 100);
   camera.position.set(0, 1.25, 13);
   const pane = addPane({ el, section, scene, camera, ready: false });
@@ -53,6 +77,7 @@ export function initTunnel() {
   const big = $('.tn-big', section);
   const label = $('.tn-label', section);
   const note = $('.tn-note', section);
+  const name = $('.tn-name', section);
   const tabs = $('.tn-tabs', section);
   const xbox = $('.tn-x input', section);
 
@@ -73,22 +98,39 @@ export function initTunnel() {
   enqueue(
     'tunnel',
     function* () {
-      // floor with a measuring grid, and a back wall that falls off into dark
-      const grid = new THREE.GridHelper(40, 80, 0x1c2836, 0x111820);
-      grid.position.y = 0.001;
-      scene.add(grid);
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({ color: 0x07090c }));
-      floor.rotation.x = -Math.PI / 2;
+      // a polished navy floor that mirrors the car, and a turntable ring round it
+      const floor = wetFloor(60, 30, { size: 1024, strength: 0.32, blur: 0.0024, tile: 100, lineAmt: 0, ripple: 0.002, base: 0x040b18, fadeFar: 40 });
       scene.add(floor);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(6.4, 6.44, 160),
+        new THREE.MeshBasicMaterial({ color: 0x9db8e8, transparent: true, opacity: 0.55, depthWrite: false }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.012;
+      scene.add(ring);
+      const ticks = [];
+      for (let k = 0; k < 72; k++) {
+        const a = (k / 72) * Math.PI * 2;
+        const long = k % 6 === 0;
+        const t = new THREE.PlaneGeometry(0.025, long ? 0.5 : 0.22);
+        t.rotateX(-Math.PI / 2);
+        t.translate(0, 0, 6.42 + (long ? 0.32 : 0.18));
+        t.rotateY(a);
+        ticks.push(t);
+      }
+      const tickMesh = new THREE.Mesh(mergeGeometries(ticks), new THREE.MeshBasicMaterial({ color: 0x9db8e8, transparent: true, opacity: 0.4, depthWrite: false }));
+      tickMesh.position.y = 0.012;
+      scene.add(tickMesh);
       const wall = new THREE.Mesh(
         new THREE.PlaneGeometry(40, 14),
         new THREE.ShaderMaterial({
           uniforms: {},
           vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-          fragmentShader: `varying vec2 vUv; void main(){ float d = length((vUv - vec2(0.5,0.18)) * vec2(1.0, 2.2)); vec3 c = mix(vec3(0.05,0.07,0.11), vec3(0.012,0.015,0.02), smoothstep(0.0, 0.7, d)); gl_FragColor = vec4(c, 1.0); }`,
+          fragmentShader: `varying vec2 vUv; void main(){ float d = length((vUv - vec2(0.5,0.3)) * vec2(1.0, 1.6)); vec3 c = mix(vec3(0.045,0.11,0.22), vec3(0.008,0.025,0.06), smoothstep(0.0, 0.8, d)); gl_FragColor = vec4(c, 1.0); }`,
         }),
       );
-      wall.position.set(0, 7, -6);
+      wall.position.set(0, 7, -9);
+      wall.scale.set(1.6, 1.4, 1);
       scene.add(wall);
       // the ring lights of the tunnel
       // a soft pool of light under the car
@@ -99,6 +141,20 @@ export function initTunnel() {
       pool.rotation.x = -Math.PI / 2;
       pool.position.set(0, 0.01, 0.2);
       scene.add(pool);
+      // thin streaks of air rushing past across the whole room
+      const spos = new Float32Array(STREAKS * 6);
+      const sdat = [];
+      for (let k = 0; k < STREAKS; k++) {
+        const d = { x: -14 + Math.random() * 28, y: 0.2 + Math.random() * 7.5, z: -7 + Math.random() * 6, len: 0.6 + Math.random() * 3.2, v: 8 + Math.random() * 10 };
+        sdat.push(d);
+      }
+      const sgeo = new THREE.BufferGeometry();
+      sgeo.setAttribute('position', new THREE.BufferAttribute(spos, 3));
+      const smat = new THREE.LineBasicMaterial({ color: 0x6f9be0, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+      const streaks = new THREE.LineSegments(sgeo, smat);
+      streaks.frustumCulled = false;
+      scene.add(streaks);
+      T.streaks = { spos, sdat, sgeo };
       yield;
 
       for (const id of IDS) {
@@ -217,9 +273,10 @@ export function initTunnel() {
       onUpdate: () => (v.textContent = decimals ? o.n.toFixed(decimals) : Math.round(o.n).toLocaleString('en-GB')),
     });
     $('.u', big).textContent = car.tunnel.unit;
-    label.textContent = car.tunnel.label;
+    label.innerHTML = `${car.tunnel.label} <b>${car.tunnel.value} ${car.tunnel.unit}</b>`;
     note.textContent = car.tunnel.note;
-    gsap.fromTo([label, note], { y: 14, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.06, ease: 'expo.out' });
+    name.textContent = `${car.maker} ${car.name.replace(/ /g, '\u00a0')}`;
+    gsap.fromTo([label, name, note], { y: 14, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.06, ease: 'expo.out' });
     whoosh(1.2, 0.18);
   }
 
@@ -240,12 +297,12 @@ export function initTunnel() {
     const L = T.lines;
     L.mat.uniforms.time.value = reducedMotion ? 0 : time;
     L.mat.uniforms.front.value = T.front;
-    L.mat.uniforms.opacity.value = 0.75 * (1 - T.pressure * 0.5);
+    L.mat.uniforms.opacity.value = 1.0 * (1 - T.pressure * 0.5);
     const pos = L.pos;
     const H = cur.H;
     const D = 1.0;
     for (let l = 0; l < LINES; l++) {
-      const y0 = 0.08 + (l / (LINES - 1)) * 3.2;
+      const y0 = 0.08 + Math.pow(l / (LINES - 1), 1.25) * 3.0;
       const zl = (l % 3) * 0.35 - 0.35;
       const lift = Math.exp(-y0 / D);
       for (let k = 0; k < NX; k++) {
@@ -262,13 +319,24 @@ export function initTunnel() {
     }
     L.geo.attributes.position.needsUpdate = true;
 
-    // camera drifts a touch with the pointer
+    // streaks of air
+    if (T.streaks) {
+      const S = T.streaks;
+      S.sdat.forEach((d, k) => {
+        if (!reducedMotion) d.x += d.v * dt;
+        if (d.x > 15) d.x = -15 - d.len;
+        S.spos.set([d.x, d.y, d.z, d.x + d.len, d.y, d.z], k * 6);
+      });
+      S.sgeo.attributes.position.needsUpdate = true;
+    }
+
+    // camera: close in, a little above, the car just right of centre; drifts with the pointer
     const mx = isTouch ? 0 : T.mouse.x;
     const narrow = rect.width < rect.height;
-    camera.position.x = lerp(camera.position.x, mx * 0.6, 0.05);
-    camera.position.z = narrow ? 17 : 12.5;
-    camera.position.y = narrow ? 2.2 : 1.6;
-    camera.lookAt(0, narrow ? 1.8 : 1.15, 0);
+    camera.position.x = lerp(camera.position.x, mx * 0.5 - (narrow ? 0 : 0.5), 0.05);
+    camera.position.z = narrow ? 15 : 9.4;
+    camera.position.y = narrow ? 2.4 : 2.3;
+    camera.lookAt(narrow ? 0 : -0.75, narrow ? 1.9 : 1.55, 0);
 
     // plume
     const P = T.plume;

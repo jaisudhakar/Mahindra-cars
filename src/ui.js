@@ -251,9 +251,11 @@ export function initCursor() {
   const xTo = gsap.quickTo(el, 'x', { duration: 0.18, ease: 'power3' });
   const yTo = gsap.quickTo(el, 'y', { duration: 0.18, ease: 'power3' });
   addEventListener('pointermove', (e) => {
+    el.classList.add('on');
     xTo(e.clientX);
     yTo(e.clientY);
   });
+  document.documentElement.addEventListener('pointerleave', () => el.classList.remove('on'));
   document.addEventListener('pointerover', (e) => {
     const t = e.target.closest('[data-cursor], a, button, input, label');
     if (!t) return cursor.set('');
