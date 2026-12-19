@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070a" />
+    <title>Mahindra Showroom: seven SUVs, after dark</title>
+    <meta name="description" content="An unofficial concept showroom for seven Mahindra SUVs. Walk the hall, race them to 100, put them in the wind tunnel and book a pretend drive. Pictures generated with Kling AI." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305070a'/%3E%3Cpath d='M10 44 L32 18 L54 44' fill='none' stroke='%23f3f5f7' stroke-width='6' stroke-linejoin='round'/%3E%3Cpath d='M20 44 L32 30 L44 44' fill='none' stroke='%231c69d4' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  </head>
+  <body class="is-loading">
+    <canvas id="gl" aria-hidden="true"></canvas>
+
+    <!-- ============ preloader ============ -->
+    <div id="preloader" role="status" aria-live="polite">
+      <div class="pl-sheet"></div>
+      <div class="pl-inner">
+        <svg class="pl-mark" viewBox="0 0 120 70" aria-hidden="true">
+          <path class="pl-roof" d="M6 62 L60 10 L114 62" />
+          <path class="pl-roof2" d="M30 62 L60 33 L90 62" />
+          <path class="pl-floor" d="M2 66 H118" />
+        </svg>
+        <div class="pl-word" aria-hidden="true"><span class="pl-word-base">MAHINDRA</span><span class="pl-word-fill">MAHINDRA</span></div>
+        <div class="pl-meta"><span class="pl-pct tab">0</span><span>Turning the lights on</span></div>
+      </div>
+      <button class="pl-skip" type="button">Skip <kbd>Esc</kbd></button>
+    </div>
+
+    <!-- ============ header ============ -->
+    <header class="bar" data-theme="dark">
+      <div class="bar-skew">
+        <a class="bar-logo magnetic" href="#top" aria-label="Back to the top">
+          <svg viewBox="0 0 120 70" aria-hidden="true"><path d="M6 62 L60 10 L114 62" /><path d="M30 62 L60 33 L90 62" /></svg>
+          <span>MAHINDRA</span>
+        </a>
+        <span class="bar-tag">Unofficial concept</span>
+        <nav class="bar-nav" aria-label="Sections">
+          <a href="#showroom">Showroom</a>
+          <a href="#race">0 to 100</a>
+          <a href="#tunnel">Wind tunnel</a>
+          <a href="#stunts">Sideways</a>
+          <a href="#films">Films</a>
+          <a href="#allseven">All seven</a>
+        </nav>
+        <div class="bar-house" aria-hidden="true">
+          <svg viewBox="0 0 64 40"><path class="h-out" d="M4 38 L32 6 L60 38" /><path class="h-fill" d="M4 38 L32 6 L60 38" /></svg>
+        </div>
+        <button class="bar-sound" type="button" aria-pressed="false" aria-label="Sound">
+          <span class="eq"><i></i><i></i><i></i><i></i></span><span class="lbl">Sound off</span>
+        </button>
+        <a class="btn btn-blue bar-book magnetic" href="#book">Book a drive</a>
+        <button class="bar-menu" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+      </div>
+    </header>
+    <div id="menu" class="menu" hidden>
+      <div class="menu-slats"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <nav class="menu-nav" aria-label="Sections">
+        <a href="#showroom"><small>01</small>Showroom</a>
+        <a href="#race"><small>02</small>0 to 100</a>
+        <a href="#tunnel"><small>03</small>Wind tunnel</a>
+        <a href="#stunts"><small>04</small>Sideways</a>
+        <a href="#films"><small>05</small>Films</a>
+        <a href="#allseven"><small>06</small>All seven</a>
+        <a href="#book"><small>07</small>Book a drive</a>
+      </nav>
+    </div>
+
+    <main id="top">
+      <!-- ============ showroom ============ -->
+      <section id="showroom" class="sec dark" data-theme="dark" aria-label="The showroom">
+        <div class="sticky">
+          <div class="pane" data-pane="showroom"></div>
+          <div class="sr-fallback" aria-hidden="true"></div>
+
+          <div class="sr-intro">
+            <p class="eyebrow">Seven SUVs · one hall · after dark</p>
+            <h1 class="display split">The showroom<br />never closes</h1>
+            <p class="lede">Walk in out of the rain. Every bay has its own light, and every car will take a new coat of paint.</p>
+            <button class="btn btn-light sr-open magnetic" type="button">Open the showroom</button>
+            <p class="hint">or just scroll</p>
+          </div>
+
+          <div class="sr-card" aria-live="polite">
+            <p class="sr-num tab"><span class="i">01</span> / 07</p>
+            <h2 class="sr-name">BE 6</h2>
+            <p class="sr-variant">Pack Three 79 kWh</p>
+            <p class="sr-ps"><span class="odo tab">286</span><small>PS</small></p>
+            <dl class="sr-figs"></dl>
+            <p class="sr-line"></p>
+            <div class="sr-paints" role="radiogroup" aria-label="Paint"></div>
+            <button class="btn btn-ghost sr-walk magnetic" type="button">Walk around it</button>
+          </div>
+
+          <div class="sr-dial" aria-label="Cars in the hall">
+            <div class="dial-track"><i class="dial-needle"></i></div>
+            <ol class="dial-list"></ol>
+          </div>
+          <p class="sr-drag">Drag to look round</p>
+        </div>
+      </section>
+
+      <!-- ============ interlude ============ -->
+      <section id="move" class="sec light" data-theme="light" aria-label="Now see them move">
+        <div class="sticky move-sticky">
+          <h2 class="move-words display"><span>Now</span> <span>see</span> <span>them</span> <span class="accent">move</span></h2>
+          <div class="move-strip"></div>
+        </div>
+      </section>
+
+      <!-- ============ race ============ -->
+      <section id="race" class="sec light" data-theme="light" aria-label="0 to 100">
+        <div class="sec-head">
+          <p class="eyebrow">Standing start · all seven</p>
+          <h2 class="display split">0 to 100</h2>
+          <p class="lede">Lights out, flat to the floor, seen from the gantry. Times are each maker's claim or a road test, so take them as near enough.</p>
+        </div>
+        <div class="race-wrap">
+          <canvas class="race-canvas" aria-label="Seven cars racing from 0 to 100 km/h, seen from above"></canvas>
+          <div class="race-lamps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="race-clock tab" aria-hidden="true">0.0<small>s</small></div>
+          <ol class="race-board" aria-label="Results"></ol>
+          <button class="btn btn-dark race-again magnetic" type="button">Race again</button>
+        </div>
+      </section>
+
+      <!-- ============ wind tunnel ============ -->
+      <section id="tunnel" class="sec dark" data-theme="dark" aria-label="Wind tunnel">
+        <div class="sticky">
+          <div class="pane" data-pane="tunnel"></div>
+          <div class="tn-big tab" aria-hidden="true"><span class="v">682</span><small class="u">km</small></div>
+          <div class="tn-head">
+            <p class="eyebrow">Wind tunnel</p>
+            <h2 class="display split">Smoke tells<br />the truth</h2>
+          </div>
+          <div class="tn-info">
+            <p class="tn-label">Range on one charge (MIDC)</p>
+            <p class="tn-note"></p>
+            <div class="tn-tabs" role="tablist" aria-label="Car in the tunnel"></div>
+            <label class="tn-x"><input type="checkbox" /> <span>Pressure view</span></label>
+          </div>
+          <p class="tn-hint">Move over the car to blow smoke</p>
+        </div>
+      </section>
+
+      <!-- ============ sideways ============ -->
+      <section id="stunts" class="sec dark" data-theme="dark" aria-label="Sideways">
+        <div class="sticky st-sticky">
+          <canvas class="st-smoke" aria-hidden="true"></canvas>
+          <svg class="st-road" viewBox="0 0 2000 600" preserveAspectRatio="none" aria-hidden="true">
+            <path class="road-base" d="M-200 380 C 200 120, 600 560, 1000 320 S 1800 120, 2200 360" />
+            <path class="road-kerb" d="M-200 380 C 200 120, 600 560, 1000 320 S 1800 120, 2200 360" />
+            <path class="road-line" d="M-200 380 C 200 120, 600 560, 1000 320 S 1800 120, 2200 360" />
+            <text><textPath href="#road-text" startOffset="6%">STAY ON THE THROTTLE · TURN IN · KICK THE TAIL OUT · STAY ON THE THROTTLE · TURN IN · KICK THE TAIL OUT ·</textPath></text>
+            <path id="road-text" d="M-200 420 C 200 160, 600 600, 1000 360 S 1800 160, 2200 400" fill="none" />
+          </svg>
+          <div class="st-head">
+            <p class="eyebrow">Sideways</p>
+            <h2 class="display split">Grip is<br />optional</h2>
+          </div>
+          <div class="st-track" role="list"></div>
+          <p class="st-hint">Drag the cards · click one to open it</p>
+        </div>
+      </section>
+
+      <!-- ============ films ============ -->
+      <section id="films" class="sec dark" data-theme="dark" aria-label="Films">
+        <div class="sticky">
+          <canvas class="fm-canvas" aria-hidden="true"></canvas>
+          <div class="fm-head">
+            <p class="eyebrow">Films</p>
+            <h2 class="display split">Idle to<br />redline</h2>
+          </div>
+          <div class="fm-info">
+            <p class="fm-rpm tab"><span>800</span><small>rpm</small></p>
+            <h3 class="fm-title">Cold start</h3>
+            <p class="fm-text"></p>
+            <div class="fm-btns">
+              <button class="btn btn-light fm-large magnetic" type="button">Watch it large</button>
+              <button class="btn btn-ghost fm-pause" type="button" aria-pressed="false">Pause</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ all seven ============ -->
+      <section id="allseven" class="sec dark" data-theme="dark" aria-label="All seven">
+        <div class="sticky">
+          <div class="pane" data-pane="allseven" role="img" aria-label="All seven cars parked, seen from above, from day to night"></div>
+          <div class="as-head">
+            <p class="eyebrow">All seven</p>
+            <h2 class="display as-big">BE 6</h2>
+            <p class="as-time tab">17:40 · Dusk</p>
+          </div>
+          <p class="as-hint">Pick one to walk round it</p>
+        </div>
+      </section>
+
+      <!-- ============ book ============ -->
+      <section id="book" class="sec dark" data-theme="dark" aria-label="Book a drive">
+        <div class="bk-stage">
+          <div class="bk-wall"><span class="bk-wall-name">BE 6</span></div>
+          <div class="bk-slash"></div>
+          <canvas class="bk-car" role="img" aria-label="The car you picked"></canvas>
+          <div class="bk-head">
+            <p class="eyebrow">Take one out</p>
+            <h2 class="display split">Book a drive</h2>
+          </div>
+        </div>
+        <div class="bk-picker" role="radiogroup" aria-label="Car"></div>
+        <form class="bk-form" novalidate>
+          <fieldset>
+            <legend>Paint</legend>
+            <div class="bk-paints" role="radiogroup"></div>
+          </fieldset>
+          <label class="bk-field"><span>Your name on the pass</span><input name="who" autocomplete="name" maxlength="28" placeholder="Your name" required /></label>
+          <fieldset>
+            <legend>Day</legend>
+            <div class="bk-days" role="radiogroup"></div>
+          </fieldset>
+          <button class="btn btn-blue bk-make magnetic" type="submit">Make my pass</button>
+          <p class="bk-note">This is a demo. Nothing is booked, sent or saved.</p>
+        </form>
+        <div class="bk-pass" hidden>
+          <div class="pass">
+            <div class="pass-main">
+              <canvas class="pass-photo"></canvas>
+              <div class="pass-text">
+                <p class="eyebrow">Drive pass</p>
+                <p class="pass-car"></p>
+                <p class="pass-who"></p>
+                <p class="pass-day tab"></p>
+              </div>
+            </div>
+            <div class="pass-stub"><span class="tab pass-code"></span></div>
+            <div class="pass-stamp">Demo pass<br />not a booking</div>
+          </div>
+          <div class="bk-pass-btns">
+            <button class="btn btn-light bk-save magnetic" type="button">Save the pass</button>
+            <button class="btn btn-ghost bk-reset" type="button">Bring it back</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============ the end ============ -->
+    <footer id="end" class="sec dark" data-theme="dark" aria-label="The end">
+      <div class="end-stage">
+        <div class="pane" data-pane="end"></div>
+        <div class="end-head">
+          <p class="eyebrow">The end</p>
+          <h2 class="display">Knock it down</h2>
+          <p class="lede">Arrow keys or WASD to drive. On a phone, hold the left or right half to steer.</p>
+        </div>
+        <p class="end-count tab"><span>0</span> of 8 down</p>
+        <div class="end-btns">
+          <button class="btn btn-light end-reset magnetic" type="button">Stand them up</button>
+          <a class="btn btn-ghost" href="#top">Back to the top</a>
+        </div>
+        <div class="end-touch" aria-hidden="true"><button data-k="left">◀</button><button data-k="go">Go</button><button data-k="back">Back</button><button data-k="right">▶</button></div>
+      </div>
+      <div class="end-credits">
+        <div>
+          <p class="eyebrow">Pick a car to drive</p>
+          <ul class="end-cars"></ul>
+        </div>
+        <div class="end-legal">
+          <p><strong>An unofficial concept.</strong> Made as a design study, not by or for Mahindra &amp; Mahindra. Names belong to their owners.</p>
+          <p>Every car, stunt and film picture was generated with Kling AI. They are close to the real cars, not exact, and are not official photographs. Figures are published claims or road tests, rounded.</p>
+          <p>Nothing on this page is booked, sent or stored.</p>
+        </div>
+      </div>
+    </footer>
+
+    <dialog class="studio" aria-label="Walk around the car">
+      <div class="studio-wall"></div>
+      <canvas class="studio-car"></canvas>
+      <div class="studio-floor"></div>
+      <div class="studio-top">
+        <button class="btn btn-ghost studio-back" type="button">← Back to the hall</button>
+        <div class="studio-views" role="tablist"></div>
+      </div>
+      <aside class="studio-panel">
+        <p class="eyebrow">Walk around it</p>
+        <h2 class="studio-name"></h2>
+        <p class="studio-variant"></p>
+        <h3>Paint</h3>
+        <div class="studio-paints" role="radiogroup"></div>
+        <p class="studio-paint-name"></p>
+        <h3>Light wall</h3>
+        <div class="studio-modes" role="radiogroup">
+          <button type="button" data-m="match" aria-pressed="true">To match</button>
+          <button type="button" data-m="white" aria-pressed="false">White</button>
+          <button type="button" data-m="stripes" aria-pressed="false">Stripes</button>
+        </div>
+        <dl class="studio-spec"></dl>
+        <p class="studio-credit">Picture generated with Kling AI. Close to the real car, not exact.</p>
+        <div class="studio-nav">
+          <button class="btn btn-ghost studio-prev" type="button">Previous</button>
+          <button class="btn btn-ghost studio-next" type="button">Next</button>
+        </div>
+      </aside>
+      <p class="studio-hint">Drag to turn it</p>
+    </dialog>
+
+    <dialog class="viewer" aria-label="Picture">
+      <img alt="" />
+      <canvas class="viewer-fx" aria-hidden="true"></canvas>
+      <div class="viewer-cap"><h3></h3><p></p></div>
+      <button class="btn btn-light viewer-close" type="button">Close</button>
+    </dialog>
+
+    <div id="cursor" aria-hidden="true"><i></i><span>Drag</span></div>
+    <noscript><p class="noscript">This showroom needs JavaScript.</p></noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

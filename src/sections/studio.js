@@ -1,0 +1,172 @@
+// "Walk around it": a small photo studio. Four views of the same Kling-generated car,
+// a light wall behind it, and the paint chosen here follows the car everywhere else.
+import { gsap } from 'gsap';
+import { CARS } from '../data/cars.js';
+import { store } from '../store.js';
+import { paintedCanvas } from '../gl/sprite.js';
+import { $, $$, swatches } from '../ui.js';
+import { whoosh, tick } from '../audio.js';
+
+const VIEWS = [
+  { key: 'tq', label: 'Three quarter', view: 'tq', flip: false },
+  { key: 'side', label: 'Side', view: 'side', flip: false },
+  { key: 'top', label: 'Top', view: 'top', flip: false },
+  { key: 'other', label: 'Other side', view: 'tq', flip: true },
+];
+
+let dlg, canvas, wall;
+let ci = 0;
+let vi = 0;
+let mode = 'match';
+let lenisRef = null;
+
+export function initStudio(lenis) {
+  lenisRef = lenis;
+  dlg = $('.studio');
+  canvas = $('.studio-car', dlg);
+  wall = $('.studio-wall', dlg);
+  const views = $('.studio-views', dlg);
+  VIEWS.forEach((v, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'tab');
+    b.textContent = v.label;
+    b.addEventListener('click', () => setView(i));
+    views.append(b);
+  });
+  $('.studio-back', dlg).addEventListener('click', close);
+  $('.studio-prev', dlg).addEventListener('click', () => setCar((ci + CARS.length - 1) % CARS.length));
+  $('.studio-next', dlg).addEventListener('click', () => setCar((ci + 1) % CARS.length));
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    close();
+  });
+  $$('.studio-modes button', dlg).forEach((b) =>
+    b.addEventListener('click', () => {
+      mode = b.dataset.m;
+      $$('.studio-modes button', dlg).forEach((x) => x.setAttribute('aria-pressed', x === b));
+      paintWall();
+      tick(0.1);
+    }),
+  );
+
+  // drag sideways to walk round it; the wheel zooms
+  let down = null;
+  let zoom = 1;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { x: e.clientX, step: 0 };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x;
+    gsap.set(canvas, { x: dx * 0.15, rotateY: dx * 0.02 });
+    const step = Math.trunc(dx / 120);
+    if (step !== down.step) {
+      setView((vi + (step > down.step ? 1 : -1) + VIEWS.length) % VIEWS.length, step > down.step ? 1 : -1);
+      down.step = step;
+    }
+  });
+  const up = () => {
+    down = null;
+    gsap.to(canvas, { x: 0, rotateY: 0, duration: 0.8, ease: 'elastic.out(1, 0.5)' });
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      zoom = Math.min(1.5, Math.max(0.8, zoom - e.deltaY * 0.001));
+      gsap.to(canvas, { scale: zoom, duration: 0.4, ease: 'power3.out' });
+    },
+    { passive: false },
+  );
+  canvas.dataset.cursor = 'drag';
+
+  store.on((e) => {
+    if (e.type === 'paint' && dlg.open && CARS[ci].id === e.id) {
+      draw();
+      paintWall();
+      $('.studio-paint-name', dlg).textContent = store.paintOf(CARS[ci]).name;
+    }
+  });
+}
+
+export function openStudio(i) {
+  if (!dlg) return;
+  ci = i;
+  vi = 0;
+  lenisRef?.stop();
+  dlg.showModal();
+  setCar(i, true);
+  gsap.fromTo(dlg, { clipPath: 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0% 0 0% 0)', duration: 0.8, ease: 'expo.inOut' });
+  gsap.fromTo($('.studio-panel', dlg), { x: 60, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.8, delay: 0.3, ease: 'expo.out' });
+  whoosh(0.8, 0.25);
+}
+
+function close() {
+  gsap.to(dlg, {
+    clipPath: 'inset(50% 0 50% 0)',
+    duration: 0.6,
+    ease: 'expo.in',
+    onComplete: () => {
+      dlg.close();
+      lenisRef?.start();
+    },
+  });
+}
+
+function setCar(i, first = false) {
+  ci = i;
+  const c = CARS[i];
+  $('.studio-name', dlg).textContent = c.name;
+  $('.studio-variant', dlg).textContent = c.variant;
+  $('.studio-paint-name', dlg).textContent = store.paintOf(c).name;
+  const sw = $('.studio-paints', dlg);
+  sw.dataset.swatchCar = c.id;
+  swatches(sw, c);
+  const f = c.figures;
+  $('.studio-spec', dlg).innerHTML = [
+    ['Power', f.power],
+    ['Torque', f.torque],
+    ['0 to 100', `${f.zero.toFixed(1)} s`],
+    ['Drive', f.drive],
+    ['Engine', f.engine],
+    ['Range', f.range],
+    ['Weight', f.weight],
+    ['Length', `${Math.round(c.dims.L * 1000).toLocaleString('en-GB')} mm`],
+  ]
+    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+    .join('');
+  paintWall();
+  setView(vi, first ? 0 : 1);
+}
+
+async function setView(i, dir = 0) {
+  vi = i;
+  $$('.studio-views button', dlg).forEach((b, k) => b.setAttribute('aria-selected', k === i));
+  if (dir) {
+    await gsap.to(canvas, { autoAlpha: 0, xPercent: -8 * dir, duration: 0.18, ease: 'power2.in' });
+  }
+  await draw();
+  canvas.classList.toggle('top', VIEWS[i].view === 'top');
+  gsap.fromTo(canvas, { autoAlpha: 0, xPercent: 10 * (dir || 1) }, { autoAlpha: 1, xPercent: 0, duration: 0.6, ease: 'expo.out' });
+  if (dir) tick(0.08);
+}
+
+async function draw() {
+  const c = CARS[ci];
+  const v = VIEWS[vi];
+  const w = Math.min(1600, Math.round(innerWidth * devicePixelRatio));
+  await paintedCanvas(c.id, v.view, store.get().paint[c.id], w, canvas);
+  canvas.style.transform = '';
+  canvas.style.scale = v.flip ? '-1 1' : '';
+}
+
+function paintWall() {
+  const c = CARS[ci];
+  wall.classList.toggle('white', mode === 'white');
+  wall.classList.toggle('stripes', mode === 'stripes');
+  wall.style.setProperty('--wl', mode === 'white' ? '#f4f6ff' : store.paintOf(c).light);
+}

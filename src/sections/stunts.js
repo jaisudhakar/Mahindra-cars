@@ -1,0 +1,299 @@
+// Sideways: eight stunt photographs hanging over a winding road. Drag them and they swing out
+// like a tail stepping out, leave smoke, and the room takes the colour of the middle picture.
+import { gsap } from 'gsap';
+import ASSETS from '../data/assets.json';
+import { $, clamp, lerp } from '../ui.js';
+import { isTouch, reducedMotion } from '../gl/stage.js';
+import { tyre, whoosh } from '../audio.js';
+
+const BASE = import.meta.env.BASE_URL + 'img/stunts/';
+const STUNTS = [
+  { f: 'stunt1_drift', car: 'Thar', title: 'Dust drift', where: 'Jaisalmer, golden hour' },
+  { f: 'stunt2_splash', car: 'Scorpio-N', title: 'River crossing', where: 'Coorg, after the rain' },
+  { f: 'stunt3_crawl', car: 'Thar ROXX', title: 'Rock crawl', where: 'Spiti, 4,000 m up' },
+  { f: 'stunt4_gravel', car: 'XUV700', title: 'Forest stage', where: 'Gravel, flat out' },
+  { f: 'stunt5_slide', car: 'BE 6', title: 'Wet circuit', where: 'Night, full lock' },
+  { f: 'stunt6_dune', car: 'Thar', title: 'Dune jump', where: 'Thar desert, all four off' },
+  { f: 'stunt7_puddle', car: 'XUV 3XO', title: 'Monsoon street', where: 'Mumbai, neon and rain' },
+  { f: 'stunt8_hairpin', car: 'XEV 9e', title: 'Dawn hairpin', where: 'Western Ghats, first light' },
+];
+
+export function initStunts() {
+  const sec = $('#stunts');
+  const stick = $('.st-sticky', sec);
+  const track = $('.st-track', sec);
+  const smokeCv = $('.st-smoke', sec);
+  const sg = smokeCv.getContext('2d');
+  const road = $('.st-road', sec);
+  stick.dataset.cursor = 'drag';
+
+  const cards = STUNTS.map((s, i) => {
+    const el = document.createElement('div');
+    el.className = 'st-card';
+    el.setAttribute('role', 'listitem');
+    el.innerHTML = `<i class="pin"></i><div class="tail"><img src="${BASE}${s.f}_s.webp" alt="${s.car}: ${s.title}" draggable="false" loading="lazy" /><p class="cap"><b>${s.title}</b>${s.car} · ${s.where}</p></div>`;
+    track.append(el);
+    return { el, s, i, ang: 0, vel: 0, k: 70 + ((i * 53) % 7) * 16, damp: 7 + (i % 3) * 2, x: 0, y: 0, color: ASSETS.stunts[s.f]?.color || '#333' };
+  });
+
+  // the road is a gentle wave; cards hang from it
+  let W = 0;
+  let H = 0;
+  let cw = 0;
+  let gap = 0;
+  let total = 0;
+  const roadY = (x) => {
+    const u = x / Math.max(W, 1100);
+    return H * 0.57 + Math.min(W, H) * 0.09 * (Math.sin(u * Math.PI * 2 * 0.85 + 0.6) + 0.45 * Math.sin(u * Math.PI * 5.2));
+  };
+  function layout() {
+    const r = stick.getBoundingClientRect();
+    W = r.width;
+    H = r.height;
+    cw = cards[0].el.offsetWidth;
+    gap = cw * (isTouch && W < 700 ? 0.22 : 0.32);
+    total = cards.length * (cw + gap);
+    smokeCv.width = W;
+    smokeCv.height = H;
+    // redraw the road from the same curve
+    let d = '';
+    for (let x = -40; x <= W + 40; x += 20) d += `${x === -40 ? 'M' : 'L'}${((x / W) * 2000).toFixed(1)} ${((roadY(x) - H * 0.22) / (H * 0.7)) * 600 + 40}`;
+    road.querySelectorAll('.road-base, .road-kerb, .road-line').forEach((p) => p.setAttribute('d', d));
+    let d2 = '';
+    for (let x = -40; x <= W + 40; x += 20) d2 += `${x === -40 ? 'M' : 'L'}${((x / W) * 2000).toFixed(1)} ${((roadY(x) - H * 0.22) / (H * 0.7)) * 600 + 130}`;
+    road.querySelector('#road-text').setAttribute('d', d2);
+  }
+  addEventListener('resize', layout);
+
+  // drag with inertia, snapping to a card, looping forever
+  let off = 0;
+  let vel = 0;
+  let target = null;
+  let drag = null;
+  let lastMove = 0;
+  stick.addEventListener('pointerdown', (e) => {
+    drag = { x: e.clientX, y: e.clientY, off, t: performance.now(), moved: 0, axis: null, id: e.pointerId };
+    target = null;
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.axis && Math.abs(dx) + Math.abs(dy) > 6) {
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (drag.axis === 'x') {
+        stick.classList.add('drag');
+        try {
+          stick.setPointerCapture(drag.id);
+        } catch {}
+      }
+    }
+    if (drag.axis !== 'x') return;
+    const now = performance.now();
+    const n = drag.off + dx * 1.1;
+    vel = lerp(vel, ((n - off) / Math.max(1, now - lastMove)) * 16, 0.5);
+    off = n;
+    lastMove = now;
+    drag.moved = Math.max(drag.moved, Math.abs(dx));
+  });
+  const up = (e) => {
+    if (!drag) return;
+    stick.classList.remove('drag');
+    const wasClick = drag.moved < 6 && drag.axis !== 'y';
+    drag = null;
+    if (wasClick) {
+      const c = e.target.closest?.('.st-card');
+      if (c) return open(cards.find((x) => x.el === c));
+    }
+    // throw, then settle on the nearest card
+    const step = cw + gap;
+    const land = off + vel * 18;
+    target = Math.round((land - W / 2 + cw / 2) / step) * step + W / 2 - cw / 2;
+  };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  sec.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      off -= e.deltaX;
+      vel = -e.deltaX * 0.5;
+      target = null;
+    }
+  });
+
+  // smoke puffs and tyre marks
+  const puffs = [];
+  const marks = [];
+  let mid = -1;
+  let last = performance.now();
+  let visible = false;
+  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(sec);
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!visible) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!W) layout();
+    if (!drag) {
+      if (target !== null) {
+        const d = target - off;
+        vel = lerp(vel, d * 0.12, 0.3);
+        if (Math.abs(d) < 0.5 && Math.abs(vel) < 0.2) target = null;
+      } else vel *= 0.92;
+      off += vel;
+    } else vel *= 0.85;
+    if (reducedMotion) vel = 0;
+
+    const step = cw + gap;
+    let best = Infinity;
+    let bestCard = null;
+    for (const c of cards) {
+      let x = (((c.i * step + off) % total) + total) % total - step;
+      c.x = x;
+      const cx = x + cw / 2;
+      c.y = roadY(cx) - cw * 0.66;
+      // a spring per card: the faster you throw, the further the tail swings out
+      const want = clamp(-vel * 0.9, -38, 38);
+      const acc = (want - c.ang) * c.k - c.vel * c.damp;
+      c.vel += acc * dt;
+      c.ang += c.vel * dt;
+      const tilt = clamp(Math.atan2(roadY(cx + 10) - roadY(cx - 10), 20) * 57.3 * 0.6, -10, 10);
+      c.el.style.transform = `translate3d(${x}px, ${c.y}px, 0) rotate(${(tilt + c.ang * 0.5).toFixed(2)}deg)`;
+      const dm = Math.abs(cx - W / 2);
+      if (dm < best) {
+        best = dm;
+        bestCard = c;
+      }
+      // smoke from the swinging tails
+      if (Math.abs(vel) > 6 && Math.random() < 0.5 && !reducedMotion) {
+        const tailX = cx + Math.sin((c.ang * Math.PI) / 180) * cw * 1.2;
+        puffs.push({ x: tailX, y: c.y + cw * 1.35, r: 8 + Math.random() * 12, a: 0.22, vx: -vel * 0.15 + (Math.random() - 0.5), vy: -0.4 - Math.random() * 0.6 });
+        if (Math.random() < 0.15) marks.push({ x: tailX, y: roadY(tailX) + 20 + (Math.random() - 0.5) * 30, w: Math.min(120, Math.abs(vel) * 6), a: 0.35, dir: Math.sign(vel) });
+      }
+    }
+    if (bestCard && bestCard.i !== mid) {
+      mid = bestCard.i;
+      gsap.to(sec, { backgroundColor: shade(bestCard.color, 0.28), duration: 0.8, overwrite: true });
+    }
+    if (Math.abs(vel) > 14 && Math.random() < 0.04) tyre(0.5, 0.08);
+
+    // draw smoke and marks
+    sg.clearRect(0, 0, W, H);
+    for (let i = marks.length - 1; i >= 0; i--) {
+      const m = marks[i];
+      m.x += vel;
+      m.a -= dt * 0.08;
+      if (m.a <= 0) {
+        marks.splice(i, 1);
+        continue;
+      }
+      sg.strokeStyle = `rgba(0,0,0,${m.a})`;
+      sg.lineWidth = 5;
+      sg.beginPath();
+      sg.moveTo(m.x, m.y);
+      sg.quadraticCurveTo(m.x - m.dir * m.w * 0.5, m.y - 12, m.x - m.dir * m.w, m.y + 4);
+      sg.stroke();
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.r += dt * 40;
+      p.a -= dt * 0.18;
+      if (p.a <= 0) {
+        puffs.splice(i, 1);
+        continue;
+      }
+      const grd = sg.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+      grd.addColorStop(0, `rgba(230,232,236,${p.a})`);
+      grd.addColorStop(1, 'rgba(230,232,236,0)');
+      sg.fillStyle = grd;
+      sg.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+    }
+    if (puffs.length > 300) puffs.splice(0, puffs.length - 300);
+  }
+  requestAnimationFrame(() => {
+    layout();
+    off = W / 2 - cw / 2 - (cw + gap) * 2;
+    requestAnimationFrame(frame);
+  });
+
+  // ------------------------------------------------ open a picture full screen
+  const dlg = $('.viewer');
+  const vimg = $('img', dlg);
+  const fx = $('.viewer-fx', dlg);
+  const fg = fx.getContext('2d');
+  let fxOn = false;
+  function open(c) {
+    const s = c.s;
+    vimg.src = `${BASE}${s.f}.webp`;
+    vimg.alt = `${s.car}: ${s.title}`;
+    $('.viewer-cap h3', dlg).textContent = s.title;
+    $('.viewer-cap p', dlg).textContent = `${s.car} · ${s.where}. Picture generated with Kling AI.`;
+    window.__lenis?.stop();
+    dlg.showModal();
+    const r = c.el.getBoundingClientRect();
+    gsap.fromTo(
+      dlg,
+      { clipPath: `inset(${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px)` },
+      { clipPath: 'inset(0px 0px 0px 0px)', duration: 0.9, ease: 'expo.inOut' },
+    );
+    gsap.fromTo($('.viewer-cap', dlg), { y: 30, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.8, delay: 0.5, ease: 'expo.out' });
+    whoosh(0.9, 0.25);
+    fxOn = true;
+    runFx();
+  }
+  function close() {
+    fxOn = false;
+    gsap.to(dlg, {
+      autoAlpha: 0,
+      duration: 0.4,
+      onComplete: () => {
+        dlg.close();
+        gsap.set(dlg, { autoAlpha: 1 });
+        window.__lenis?.start();
+      },
+    });
+  }
+  $('.viewer-close', dlg).addEventListener('click', close);
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    close();
+  });
+  dlg.addEventListener('pointermove', (e) => {
+    const x = e.clientX / innerWidth - 0.5;
+    const y = e.clientY / innerHeight - 0.5;
+    gsap.to(vimg, { x: -x * 40, y: -y * 26, duration: 1.2, ease: 'power3.out' });
+  });
+  function runFx() {
+    const P = [];
+    const tick = () => {
+      if (!fxOn) return;
+      requestAnimationFrame(tick);
+      fx.width !== innerWidth && ((fx.width = innerWidth), (fx.height = innerHeight));
+      fg.clearRect(0, 0, fx.width, fx.height);
+      if (P.length < 70 && !reducedMotion) P.push({ x: Math.random() * fx.width, y: fx.height + 40, r: 40 + Math.random() * 80, a: 0, vx: (Math.random() - 0.3) * 0.6, vy: -0.3 - Math.random() * 0.5 });
+      for (const p of P) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.a = Math.min(0.09, p.a + 0.002);
+        if (p.y < fx.height * 0.4) p.a *= 0.97;
+        const g = fg.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+        g.addColorStop(0, `rgba(235,235,240,${p.a})`);
+        g.addColorStop(1, 'rgba(235,235,240,0)');
+        fg.fillStyle = g;
+        fg.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+        if (p.a < 0.002 && p.y < fx.height * 0.4) Object.assign(p, { y: fx.height + 40, a: 0, x: Math.random() * fx.width });
+      }
+    };
+    tick();
+  }
+}
+
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * k);
+  const g = Math.round(((n >> 8) & 255) * k);
+  const b = Math.round((n & 255) * k);
+  return `rgb(${r},${g},${b})`;
+}
