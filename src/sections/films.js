@@ -18,7 +18,7 @@ const FILMS = [
   { f: 'film7_redline', title: 'Redline', text: 'The coast road at dusk, with the foot all the way down.', fx: 'streaks' },
 ];
 // films with a Kling video clip in public/img/films/<name>.mp4
-const VIDEOS = new Set(['film1_idle']);
+const VIDEOS = new Set(['film1_idle', 'film7_redline']);
 const RPM0 = 800;
 const RPM1 = 7000;
 
@@ -46,11 +46,13 @@ export function initFilms() {
     v.preload = 'metadata';
     v.poster = `${BASE}${f.f}_s.webp`;
     v.src = `${BASE}${f.f}.mp4`;
+    // a clip that has only loaded its metadata can draw as a black frame, so wait for real frames
+    v.addEventListener('playing', () => { v.dataset.live = '1'; }, { once: true });
     return v;
   });
   const source = (i) => {
     const v = vids[i];
-    if (v && v.readyState >= 2 && v.videoWidth) return v;
+    if (v && v.dataset.live && v.readyState >= 2 && v.videoWidth) return v;
     const im = imgs[i];
     return im.complete && im.naturalWidth ? im : null;
   };

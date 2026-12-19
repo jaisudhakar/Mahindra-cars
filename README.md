@@ -6,7 +6,8 @@ Thar ROXX, XUV 3XO and Thar. It follows the structure and feel of
 photoreal pictures.
 
 **Every picture on the site was generated with Kling AI**: the 21 car photographs (three-quarter, side and
-top view of each car), 8 stunt shots and 7 film stills. They look close to the real cars but are not
+top view of each car), 8 stunt shots and 7 film stills. Two films ("Cold start" and "Redline") are 5-second Kling
+videos made from their stills. They look close to the real cars but are not
 exact and are not official photographs.
 
 ## Run it
