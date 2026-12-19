@@ -227,6 +227,8 @@ export function initStunts() {
   function open(c) {
     const s = c.s;
     vimg.src = `${BASE}${s.f}.webp`;
+    const vv = $('video', dlg);
+    vv.hidden = true;
     vimg.alt = `${s.car}: ${s.title}`;
     $('.viewer-cap h3', dlg).textContent = s.title;
     $('.viewer-cap p', dlg).textContent = `${s.car} · ${s.where}. Picture generated with Kling AI.`;
@@ -245,6 +247,10 @@ export function initStunts() {
   }
   function close() {
     fxOn = false;
+    const vv = $('video', dlg);
+    vv.pause();
+    vv.removeAttribute('src');
+    vv.load();
     gsap.to(dlg, {
       autoAlpha: 0,
       duration: 0.4,

@@ -1719,6 +1719,17 @@ a {
   color: var(--mute);
   margin: 0;
 }
+.viewer-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+.viewer-video[hidden] {
+  display: none;
+}
 .viewer img {
   position: absolute;
   inset: 0;

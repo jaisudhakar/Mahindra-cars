@@ -17,6 +17,8 @@ const FILMS = [
   { f: 'film6_desert', title: 'Convoy', text: 'Three cars, one dust cloud and the sun going down behind it.', fx: 'dust' },
   { f: 'film7_redline', title: 'Redline', text: 'The coast road at dusk, with the foot all the way down.', fx: 'streaks' },
 ];
+// films with a Kling video clip in public/img/films/<name>.mp4
+const VIDEOS = new Set(['film1_idle']);
 const RPM0 = 800;
 const RPM1 = 7000;
 
@@ -34,6 +36,35 @@ export function initFilms() {
     im.src = `${BASE}${f.f}_s.webp`;
     return im;
   });
+  // films that have a Kling clip play it in their wedge; the still shows until it is ready
+  const vids = FILMS.map((f) => {
+    if (!VIDEOS.has(f.f)) return null;
+    const v = document.createElement('video');
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    v.poster = `${BASE}${f.f}_s.webp`;
+    v.src = `${BASE}${f.f}.mp4`;
+    return v;
+  });
+  const source = (i) => {
+    const v = vids[i];
+    if (v && v.readyState >= 2 && v.videoWidth) return v;
+    const im = imgs[i];
+    return im.complete && im.naturalWidth ? im : null;
+  };
+  // only the clips near the needle play, to spare the battery
+  function syncVideos(active) {
+    vids.forEach((v, i) => {
+      if (!v) return;
+      const want = visible && !S.paused && !reducedMotion && Math.abs(i - active) <= 1;
+      if (want && v.paused) {
+        v.preload = 'auto';
+        v.play().catch(() => {});
+      } else if (!want && !v.paused) v.pause();
+    });
+  }
 
   let W = 0;
   let H = 0;
@@ -52,6 +83,7 @@ export function initFilms() {
     S.paused = !S.paused;
     pauseBtn.setAttribute('aria-pressed', S.paused);
     pauseBtn.textContent = S.paused ? 'Play' : 'Pause';
+    syncVideos(S.active);
   });
   $('.fm-large', sec).addEventListener('click', () => openLarge(Math.max(0, S.active)));
 
@@ -63,7 +95,10 @@ export function initFilms() {
       opened = true;
       gsap.to(S, { open: 1, duration: reducedMotion ? 0 : 1.8, ease: 'expo.out', delay: 0.15 });
     }
-    if (!visible) engineStop();
+    if (!visible) {
+      engineStop();
+      vids.forEach((v) => v && !v.paused && v.pause());
+    }
   }).observe(sec);
 
   let last = performance.now();
@@ -96,6 +131,7 @@ export function initFilms() {
       click(0.1);
     }
     for (let i = 0; i < 7; i++) S.glow[i] = lerp(S.glow[i], i === active ? 1 : 0, Math.min(1, dt * 6));
+    syncVideos(active);
     draw(n, dt);
   }
   requestAnimationFrame(frame);
@@ -114,8 +150,8 @@ export function initFilms() {
     const op = S.open;
 
     // background: the active still, big and blurred
-    const act = imgs[S.active];
-    if (act?.complete && act.naturalWidth) {
+    const act = source(S.active);
+    if (act) {
       g.save();
       g.globalAlpha = 0.28;
       g.filter = 'blur(30px) saturate(1.3)';
@@ -140,8 +176,8 @@ export function initFilms() {
       g.arc(cx, cy, r0, s1, s0, true);
       g.closePath();
       g.clip();
-      const im = imgs[i];
-      if (im.complete && im.naturalWidth) {
+      const im = source(i);
+      if (im) {
         // Ken Burns: a slow push and drift, faster on the live wedge
         const k = 1.12 + 0.08 * Math.sin(S.t * 0.15 + i) + gl * 0.06;
         const mx = Math.cos(S.t * 0.1 + i * 2) * 30;
@@ -263,10 +299,18 @@ export function initFilms() {
   function openLarge(i) {
     const dlg = $('.viewer');
     const vimg = $('img', dlg);
+    const vv = $('video', dlg);
+    const hasClip = VIDEOS.has(FILMS[i].f);
     vimg.src = `${BASE}${FILMS[i].f}.webp`;
     vimg.alt = FILMS[i].title;
+    vv.hidden = !hasClip;
+    if (hasClip) {
+      vv.poster = vimg.src;
+      vv.src = `${BASE}${FILMS[i].f}.mp4`;
+      vv.play().catch(() => {});
+    }
     $('.viewer-cap h3', dlg).textContent = FILMS[i].title;
-    $('.viewer-cap p', dlg).textContent = `${FILMS[i].text} Still generated with Kling AI.`;
+    $('.viewer-cap p', dlg).textContent = `${FILMS[i].text} ${hasClip ? 'Film' : 'Still'} generated with Kling AI.`;
     window.__lenis?.stop();
     dlg.showModal();
     gsap.fromTo(dlg, { clipPath: 'circle(0% at 50% 95%)' }, { clipPath: 'circle(150% at 50% 95%)', duration: 1.1, ease: 'expo.inOut' });
@@ -275,7 +319,7 @@ export function initFilms() {
 }
 
 function cover(g, im, x, y, w, h, k = 1) {
-  const ir = im.naturalWidth / im.naturalHeight;
+  const ir = (im.videoWidth || im.naturalWidth) / (im.videoHeight || im.naturalHeight);
   let dw = w * k;
   let dh = dw / ir;
   if (dh < h * k) {
