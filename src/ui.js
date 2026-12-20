@@ -28,9 +28,14 @@ export function preloader(loadAll) {
   let resolveDone;
   const done = new Promise((r) => (resolveDone = r));
 
+  let last = performance.now();
   const draw = () => {
-    shown += (target - shown) * 0.12;
-    if (target >= 1 && shown > 0.995) shown = 1;
+    // eased by elapsed time, not by frames, so a slow frame can't hold the number at 98
+    const now = performance.now();
+    const dt = Math.min(0.5, (now - last) / 1000);
+    last = now;
+    shown += (target - shown) * (1 - Math.exp(-dt * 7));
+    if (target >= 1) shown = Math.min(1, shown + dt * 1.2);
     fill.style.setProperty('--p', `${(shown * 100).toFixed(1)}%`);
     pct.textContent = Math.round(shown * 100);
     paths.forEach((p, i) => {
@@ -88,7 +93,8 @@ export function preloader(loadAll) {
 
   loadAll((p) => (target = Math.max(target, p))).then(() => (target = 1));
   // never hold anyone at the door for long
-  setTimeout(() => (target = 1), 9000);
+  setTimeout(() => (target = 1), 5000);
+  setTimeout(skip, 6500);
   return done;
 }
 

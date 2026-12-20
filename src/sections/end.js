@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { gsap } from 'gsap';
-import { addPane, enqueue, getRenderer, isTouch, reducedMotion, wetFloor } from '../gl/stage.js';
+import { addPane, enqueue, getRenderer, isTouch, reducedMotion, warm, wetFloor } from '../gl/stage.js';
 import { shadowTexture } from '../gl/textures.js';
 import { carSprite } from '../gl/sprite.js';
 import { CARS, byId } from '../data/cars.js';
@@ -140,6 +140,8 @@ export function initEnd() {
   const renderer = getRenderer();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // shadows are redrawn only when something moves
+  renderer.shadowMap.autoUpdate = false;
 
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
   world.allowSleep = true;
@@ -159,7 +161,7 @@ export function initEnd() {
       const key = new THREE.DirectionalLight(0xffffff, 2.4);
       key.position.set(-9, 14, 9);
       key.castShadow = true;
-      key.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+      key.shadow.mapSize.set(1024, 1024);
       Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
       key.shadow.bias = -0.0005;
       key.shadow.normalBias = 0.04;
@@ -233,7 +235,10 @@ export function initEnd() {
       layoutLetters();
 
       setCar(E.carId);
-      pane.ready = true;
+      warm(scene, camera).then(() => {
+        pane.ready = true;
+        renderer.shadowMap.needsUpdate = true;
+      });
     },
     1,
   );
@@ -425,7 +430,9 @@ export function initEnd() {
 
     world.step(1 / 60, dt, 3);
     let down = 0;
+    let moving = Math.abs(E.v) > 0.01;
     for (const l of E.letters) {
+      if (l.body.sleepState !== CANNON.Body.SLEEPING) moving = true;
       l.mesh.position.copy(l.body.position);
       l.mesh.quaternion.copy(l.body.quaternion);
       const up = new CANNON.Vec3(0, 1, 0);
@@ -435,6 +442,7 @@ export function initEnd() {
       l.down = isDown;
       if (isDown) down++;
     }
+    if (moving) renderer.shadowMap.needsUpdate = true;
     if (down !== E.down) {
       E.down = down;
       countEl.textContent = String(down);

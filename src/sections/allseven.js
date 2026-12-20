@@ -2,7 +2,7 @@
 // night; one by one the headlights come on and light each car's name painted on the tarmac.
 import * as THREE from 'three';
 import { gsap } from 'gsap';
-import { addPane, enqueue, isTouch } from '../gl/stage.js';
+import { addPane, enqueue, isTouch, warm } from '../gl/stage.js';
 import { beamTexture, glowTexture, shadowTexture, textTexture } from '../gl/textures.js';
 import { carSprite } from '../gl/sprite.js';
 import { CARS } from '../data/cars.js';
@@ -132,7 +132,7 @@ export function initAllSeven() {
         A.cars.push({ car, sp, beams: bm, tail: tail.material, name: nameMat, label, shadow: sh, on: false, x });
       });
       yield;
-      pane.ready = true;
+      warm(scene, camera).then(() => (pane.ready = true));
     },
     2,
   ));

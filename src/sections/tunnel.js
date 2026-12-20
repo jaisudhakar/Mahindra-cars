@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { gsap } from 'gsap';
-import { addPane, enqueue, isTouch, reducedMotion, wetFloor } from '../gl/stage.js';
+import { addPane, enqueue, isTouch, reducedMotion, warm, wetFloor } from '../gl/stage.js';
 import { glowTexture, textTexture } from '../gl/textures.js';
 import { carSprite, info } from '../gl/sprite.js';
 import { byId } from '../data/cars.js';
@@ -236,7 +236,7 @@ export function initTunnel() {
       pts.frustumCulled = false;
       scene.add(pts);
       T.plume = { ppos, plife, pgeo, next: 0, vel: new Float32Array(PN * 2) };
-      pane.ready = true;
+      warm(scene, camera).then(() => (pane.ready = true));
     },
     5,
   );

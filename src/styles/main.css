@@ -536,7 +536,7 @@ a {
 
 /* showroom */
 #showroom {
-  height: 1100vh;
+  height: 850vh;
 }
 .sr-fallback {
   position: absolute;
@@ -1070,7 +1070,7 @@ a {
 
 /* tunnel */
 #tunnel {
-  height: 420vh;
+  height: 340vh;
 }
 .visually-hidden {
   position: absolute;
@@ -1471,7 +1471,7 @@ a {
 
 /* films */
 #films {
-  height: 520vh;
+  height: 420vh;
   background: #07090d;
 }
 .fm-canvas {
@@ -1554,7 +1554,7 @@ a {
 
 /* all seven */
 #allseven {
-  height: 500vh;
+  height: 400vh;
 }
 .as-head {
   position: absolute;

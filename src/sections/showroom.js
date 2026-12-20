@@ -38,6 +38,8 @@ export function initShowroom(lenis) {
 
   // ---------------------------------------------------------------- build (in small turns)
   const fontReady = document.fonts.load('800 100px "Archivo Variable"').catch(() => {});
+  let markReady;
+  const ready = new Promise((r) => (markReady = r));
   fontReady.then(() => enqueue(
     'showroom',
     function* () {
@@ -161,8 +163,10 @@ export function initShowroom(lenis) {
         S.forecourt = (S.forecourt || []).concat(sp);
       }
       yield;
-      warm(scene, camera);
-      pane.ready = true;
+      warm(scene, camera).then(() => {
+        pane.ready = true;
+        markReady();
+      });
     },
     10,
   ));
@@ -435,7 +439,7 @@ export function initShowroom(lenis) {
     }
   };
 
-  return { pane, goStop };
+  return { pane, goStop, ready };
 }
 
 // ------------------------------------------------------------------ pieces

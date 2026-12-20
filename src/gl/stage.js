@@ -11,7 +11,8 @@ export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matc
 let renderer = null;
 let env = null;
 const panes = [];
-let maxDpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
+// 1.5 is sharp enough on a retina screen and costs almost half the pixels of 2
+let maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
 let dpr = maxDpr;
 
 export function hasWebGL() {
@@ -146,6 +147,12 @@ export function renderFrame() {
 // ---------- build queue: rooms are made in small turns between frames (pseudocode 2) ----------
 const queue = [];
 let busy = false;
+// while the loader is up only the first room (priority 10+) is built; the rest wait for releaseQueue()
+let held = true;
+export function releaseQueue() {
+  held = false;
+  pump();
+}
 export function enqueue(name, gen, priority = 0) {
   return new Promise((resolve) => {
     queue.push({ name, gen, resolve, priority, it: null });
@@ -165,8 +172,9 @@ function pump() {
   busy = true;
   const step = () => {
     const t0 = performance.now();
-    while (queue.length && performance.now() - t0 < 8) {
+    while (queue.length && performance.now() - t0 < (held ? 8 : 5)) {
       const job = queue[0];
+      if (held && job.priority < 10) break;
       if (!job.it) job.it = job.gen();
       const r = job.it.next();
       if (r.done) {
@@ -174,7 +182,7 @@ function pump() {
         job.resolve(r.value);
       }
     }
-    if (queue.length) requestAnimationFrame(step);
+    if (queue.length && !(held && queue[0].priority < 10)) requestAnimationFrame(step);
     else busy = false;
   };
   requestAnimationFrame(step);
@@ -182,16 +190,24 @@ function pump() {
 
 // draw a scene once into a tiny corner, so its first real look has nothing left to prepare
 const warmTarget = { rt: null };
+// shaders are compiled off the main thread where the browser allows it, so scrolling never stalls
 export function warm(scene, camera) {
-  if (!renderer) return;
+  if (!renderer) return Promise.resolve();
+  const finish = () => {
+    try {
+      if (!warmTarget.rt) warmTarget.rt = new THREE.WebGLRenderTarget(4, 4);
+      renderer.setRenderTarget(warmTarget.rt);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+    } catch (e) {
+      console.warn(e);
+    }
+  };
   try {
-    renderer.compile(scene, camera);
-    if (!warmTarget.rt) warmTarget.rt = new THREE.WebGLRenderTarget(4, 4);
-    renderer.setRenderTarget(warmTarget.rt);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-  } catch (e) {
-    console.warn(e);
+    return renderer.compileAsync(scene, camera).then(finish, finish);
+  } catch {
+    finish();
+    return Promise.resolve();
   }
 }
 
@@ -246,12 +262,12 @@ const FloorShader = {
       uv.xy += n.xy * ripple * uv.w;
       vec3 acc = vec3(0.0);
       float b = blur * uv.w * (0.6 + n2.r);
-      for (int i = -2; i <= 2; i++) {
-        for (int j = -2; j <= 2; j++) {
-          acc += texture2DProj(tDiffuse, uv + vec4(float(i) * b, float(j) * b * 1.6, 0.0, 0.0)).rgb;
+      for (int i = -1; i <= 1; i++) {
+        for (int j = -1; j <= 1; j++) {
+          acc += texture2DProj(tDiffuse, uv + vec4(float(i) * b * 1.7, float(j) * b * 2.7, 0.0, 0.0)).rgb;
         }
       }
-      acc /= 25.0;
+      acc /= 9.0;
       vec2 g = abs(fract(vPos / tile) - 0.5);
       float line = smoothstep(0.488, 0.5, max(g.x, g.y));
       float wet = mix(1.0, 0.65 + 0.35 * smoothstep(0.3, 0.7, n2.g), patchy);
@@ -265,7 +281,8 @@ const FloorShader = {
 
 export function wetFloor(w, d, { size = 1024, strength = 0.55, blur = 0.006, base = 0x07080a, tile = 2, lineAmt = 0.35, fadeFar = 60, ripple = 0.02, patchy = 1 } = {}) {
   const geo = new THREE.PlaneGeometry(w, d);
-  const r = Math.min(size, isTouch ? 512 : size);
+  // the mirror is blurred anyway, so a smaller picture looks the same and draws much faster
+  const r = Math.min(size, isTouch ? 512 : 1024);
   const floor = new Reflector(geo, { textureWidth: r, textureHeight: r, clipBias: 0.003, shader: FloorShader, color: 0xffffff, multisample: 0 });
   floor.rotation.x = -Math.PI / 2;
   const u = floor.material.uniforms;
