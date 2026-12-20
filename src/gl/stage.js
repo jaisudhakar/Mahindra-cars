@@ -261,13 +261,13 @@ const FloorShader = {
       vec4 uv = vUv;
       uv.xy += n.xy * ripple * uv.w;
       vec3 acc = vec3(0.0);
-      float b = blur * uv.w * (0.6 + n2.r);
-      for (int i = -1; i <= 1; i++) {
-        for (int j = -1; j <= 1; j++) {
-          acc += texture2DProj(tDiffuse, uv + vec4(float(i) * b * 1.7, float(j) * b * 2.7, 0.0, 0.0)).rgb;
+      float b = blur * uv.w * mix(1.0, 0.6 + n2.r, patchy);
+      for (int i = -2; i <= 2; i++) {
+        for (int j = -2; j <= 2; j++) {
+          acc += texture2DProj(tDiffuse, uv + vec4(float(i) * b, float(j) * b * 1.6, 0.0, 0.0)).rgb;
         }
       }
-      acc /= 9.0;
+      acc /= 25.0;
       vec2 g = abs(fract(vPos / tile) - 0.5);
       float line = smoothstep(0.488, 0.5, max(g.x, g.y));
       float wet = mix(1.0, 0.65 + 0.35 * smoothstep(0.3, 0.7, n2.g), patchy);

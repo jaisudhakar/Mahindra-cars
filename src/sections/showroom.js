@@ -44,14 +44,18 @@ export function initShowroom(lenis) {
     'showroom',
     function* () {
       // floor
-      const floor = wetFloor(140, 220, { size: 2048, strength: 0.7, blur: 0.0016, tile: 4.2, lineAmt: 0.45, fadeFar: 120, ripple: 0.0025, base: 0x050608 });
+      const floor = wetFloor(140, 220, { size: 2048, strength: 0.62, blur: 0.0026, tile: 4.2, lineAmt: 0.08, fadeFar: 120, ripple: 0, patchy: 0, base: 0x07080a });
       floor.position.set(0, 0, -50);
       scene.add(floor);
       yield;
 
-      const steel = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.55, metalness: 0.7, map: ribTexture('#1a1d22', '#2b3038', 24) });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x2a2623, roughness: 0.55, metalness: 0.6, map: ribTexture('#2b2724', '#423c36', 24) });
       steel.map.repeat.set(10, 1);
-      const dark = new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.8, metalness: 0.4 });
+      // lit warm by the frames, like the reference hall
+      steel.emissive = new THREE.Color(0x3a2e24);
+      steel.emissiveMap = steel.map;
+      steel.emissiveIntensity = 0.55;
+      const dark = new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 0.75, metalness: 0.4, emissive: new THREE.Color(0x1f1914) });
 
       // side walls and roof of the hall
       for (const sx of [-1, 1]) {
@@ -144,20 +148,20 @@ export function initShowroom(lenis) {
       }
       // all seven lined up on the forecourt, three left of the doors and four to the right
       for (const [k, x, z] of [
-        [0, -13.0, 2.6], [1, -8.6, 2.2], [2, -4.4, 2.0],
-        [3, 4.4, 2.0], [4, 7.8, 2.1], [5, 11.1, 2.3], [6, 14.3, 2.6],
+        [0, -12.8, 3.0], [1, -9.1, 3.0], [2, -5.4, 3.0],
+        [3, 4.6, 3.0], [4, 7.6, 3.0], [5, 10.6, 3.0], [6, 13.6, 3.0],
       ]) {
         const id = CARS[k].id;
         const flip = x > 0;
         const sp = carSprite(id, 'tq', { flip, follow: true });
         sp.mesh.position.set(x, 0, z);
-        sp.mesh.scale.setScalar(0.78);
+        sp.mesh.scale.setScalar(0.54);
         sp.u.tint.value.setRGB(0.92, 0.95, 1.0);
         sp.home = new THREE.Vector3(x, 0, z);
         sp.forecourt = true;
         scene.add(sp.mesh);
         const sh = contactShadow(sp, x, z);
-        sh.scale.setScalar(0.78);
+        sh.scale.setScalar(0.54);
         scene.add(sh);
         S.sprites.push(sp);
         S.forecourt = (S.forecourt || []).concat(sp);
@@ -189,11 +193,93 @@ export function initShowroom(lenis) {
     list.append(li);
   });
 
-  function goStop(stop) {
-    const r = section.getBoundingClientRect();
-    const top = scrollY + r.top;
-    const span = section.offsetHeight - innerHeight;
-    lenis.scrollTo(top + (stop / (STOPS - 1)) * span, { duration: 1.8, easing: (x) => 1 - Math.pow(1 - x, 3) });
+  // ---------------------------------------------------------------- one stop per scroll
+  // Wheel, swipe and arrow keys move exactly one stop and always land on a car (pseudocode 9).
+  const range = () => {
+    const top = section.getBoundingClientRect().top + scrollY;
+    return { top, span: Math.max(1, section.offsetHeight - innerHeight) };
+  };
+  const stopAt = (y) => {
+    const { top, span } = range();
+    return ((y - top) / span) * (STOPS - 1);
+  };
+  let gliding = false;
+  let glideTo = 0;
+  function goStop(stop, duration) {
+    stop = clamp(stop, 0, STOPS - 1);
+    const from = stopAt(lenis.animatedScroll);
+    const { top, span } = range();
+    // walking in through the doors takes longer than stepping from bay to bay
+    const d = duration ?? (from < 1 && stop >= 1 ? 2.4 : 1.1 + Math.min(1.2, Math.abs(stop - from) * 0.12));
+    gliding = true;
+    glideTo = stop;
+    if (stop >= 1) open(0);
+    lenis.scrollTo(top + (stop / (STOPS - 1)) * span, {
+      duration: d,
+      easing: (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2),
+      lock: true,
+      force: true,
+      onComplete: () => (gliding = false),
+    });
+  }
+  // is the hall holding the scroll? (not at its ends heading out)
+  const holds = (dir) => {
+    if (document.querySelector('dialog[open]') || document.body.classList.contains('menu-open')) return false;
+    const s = stopAt(lenis.animatedScroll);
+    if (s < -0.02 || s > STOPS - 1 + 0.02) return false;
+    if (dir > 0 && s >= STOPS - 1 - 0.02) return false;
+    if (dir < 0 && s <= 0.02) return false;
+    return true;
+  };
+  const step = (dir) => {
+    const s = gliding ? glideTo : stopAt(lenis.animatedScroll);
+    goStop(dir > 0 ? Math.floor(s + 0.08) + 1 : Math.ceil(s - 0.08) - 1);
+  };
+  if (!reducedMotion) {
+    let lastWheel = 0;
+    let lastAbs = 0;
+    lenis.options.virtualScroll = ({ deltaX, deltaY, event }) => {
+      if (event.type !== 'wheel' || event.ctrlKey) return true;
+      const dy = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
+      const dir = Math.sign(dy);
+      if (!dir || !holds(dir)) return true;
+      event.preventDefault();
+      // a trackpad keeps sending a fading tail after a flick: only a fresh push counts as a step
+      // the event's own time, so a slow frame can't make a burst of old events look like new pushes
+      const now = event.timeStamp || performance.now();
+      const a = Math.abs(dy);
+      const fresh = now - lastWheel > 200 || a > lastAbs * 1.6 + 8;
+      lastWheel = now;
+      lastAbs = a;
+      if (fresh && !gliding) step(dir);
+      return false;
+    };
+    let t0 = null;
+    addEventListener('touchstart', (e) => {
+      t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: 0 } : null;
+    }, { passive: true });
+    addEventListener('touchmove', (e) => {
+      if (!t0 || e.target.closest?.('dialog')) return;
+      const dx = t0.x - e.touches[0].clientX;
+      const dy = t0.y - e.touches[0].clientY;
+      const dir = Math.sign(Math.abs(dy) >= Math.abs(dx) ? dy : dx);
+      if (!t0.dir && dir && holds(dir)) t0.dir = dir;
+      if (t0.dir && e.cancelable) e.preventDefault();
+    }, { passive: false });
+    addEventListener('touchend', (e) => {
+      if (!t0?.dir) return;
+      const t = e.changedTouches[0];
+      const moved = Math.max(Math.abs(t0.x - t.clientX), Math.abs(t0.y - t.clientY));
+      if (moved > 24 && !gliding) step(t0.dir);
+      t0 = null;
+    });
+    addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input, textarea, select, dialog, [contenteditable]')) return;
+      const dir = { ArrowDown: 1, PageDown: 1, ArrowRight: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1, ArrowLeft: -1 }[e.key];
+      if (!dir || !holds(dir)) return;
+      e.preventDefault();
+      if (!gliding) step(dir);
+    });
   }
 
   let shownCar = -1;
@@ -254,6 +340,7 @@ export function initShowroom(lenis) {
       tl.to(b.rotation, { y: side * 1.45, duration: 0.7, ease: 'power3.inOut' }, 0.15 + d);
       tl.to(b.position, { x: side * (HALL_W / 2 - 0.25 - b.userData.rank * 0.16), duration: 1.25, ease: 'expo.inOut' }, 0.75 + d * 0.6);
     });
+    tl.add(() => (S.backing.visible = false), 0.15);
     tl.add(() => clank(0.25, 0.8), 0.3);
     tl.to(S.doorLight.material, { opacity: 1, duration: 0.9, ease: 'power2.out' }, 0.5);
     tl.to(S.doorLight.material, { opacity: 0.0, duration: 1.4, ease: 'power2.inOut' }, 2.2);
@@ -272,11 +359,13 @@ export function initShowroom(lenis) {
       tl.to(b.position, { x: b.userData.x, duration: 0.9, ease: 'expo.inOut' }, 0);
       tl.to(b.rotation, { y: 0, duration: 0.6, ease: 'power3.out' }, 0.6 + Math.abs(b.userData.x) * 0.02);
     });
+    tl.add(() => (S.backing.visible = true));
   }
-  $('.sr-open', section).addEventListener('click', (e) => {
-    open(0);
-    setTimeout(() => goStop(1), 600);
-  });
+  $('.sr-open', section).addEventListener('click', () => goStop(1));
+  if (isTouch) {
+    const hint = $('.hint', section);
+    if (hint) hint.textContent = 'Swipe or tap the building to walk in, one car at a time';
+  }
 
   // ---------------------------------------------------------------- drag to look, hover, click
   const ray = new THREE.Raycaster();
@@ -305,10 +394,8 @@ export function initShowroom(lenis) {
     down = null;
     if (click && pane.visible && S.hover) {
       const i = CARS.indexOf(S.hover.car);
-      if (S.s < 1.2) {
-        open(0);
-        setTimeout(() => goStop(1), 600);
-      } else if (shownCar === i) openStudio(i);
+      if (S.s < 1.2) goStop(1);
+      else if (shownCar === i) openStudio(i);
       else goStop(i + 2);
     }
   });
@@ -320,7 +407,7 @@ export function initShowroom(lenis) {
       const narrow = innerWidth < innerHeight;
       return narrow ? { p: new THREE.Vector3(0, 2.6, 40), t: new THREE.Vector3(0, 3.6, 0) } : { p: new THREE.Vector3(0, 2.7, 27), t: new THREE.Vector3(0, 3.5, 0) };
     }
-    if (stop === 1) return { p: new THREE.Vector3(0, 1.75, 2.5), t: new THREE.Vector3(0, 2.6, -14) };
+    if (stop === 1) return { p: new THREE.Vector3(0, 2.6, 7.5), t: new THREE.Vector3(0, 3.0, -24) };
     if (stop >= STOPS - 1) return { p: new THREE.Vector3(0, 2.2, -64), t: new THREE.Vector3(0, 4.2, -HALL_LEN) };
     const i = stop - 2;
     const x = carX(i);
@@ -343,7 +430,7 @@ export function initShowroom(lenis) {
     S.s = s;
     const i0 = Math.floor(s);
     const f = s - i0;
-    const e = smooth(clamp((f - 0.12) / 0.76, 0, 1));
+    const e = smooth(f);
     const a = pose(i0);
     const b = pose(Math.min(STOPS - 1, i0 + 1));
     P.lerpVectors(a.p, b.p, e);
@@ -380,7 +467,8 @@ export function initShowroom(lenis) {
     // bays: light walls open with a little hysteresis, cars glow when in front
     for (const bay of S.bays) {
       const d = Math.abs(s - (bay.i + 2));
-      const want = bay.open ? d < 0.62 : d < 0.38;
+      const atDoor = s > 0.5 && s < 1.45;
+      const want = atDoor || (bay.open ? d < 0.62 : d < 0.38);
       if (want !== bay.open) {
         bay.open = want;
         const nb = bay.blades.length;
@@ -491,28 +579,24 @@ function facadeTexture() {
   g.fillRect(0, 0, c.width, c.height);
   // a grid of glass tiles, lit a little from behind
   for (let x = 0; x < c.width; x += 64) {
-    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillStyle = 'rgba(255,255,255,0.035)';
     g.fillRect(x, 0, 2, c.height);
-    g.fillStyle = 'rgba(0,0,0,0.35)';
-    g.fillRect(x + 2, 0, 3, c.height);
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    g.fillRect(x + 2, 0, 2, c.height);
   }
   for (let y = 0; y < c.height; y += 88) {
-    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillStyle = 'rgba(0,0,0,0.16)';
     g.fillRect(0, y, c.width, 2);
-  }
-  for (let i = 0; i < 1600; i++) {
-    g.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`;
-    g.fillRect(Math.random() * c.width, Math.random() * c.height, 1, 20 + Math.random() * 90);
   }
   // the name, big and white, glowing a little into the tiles
   g.fillStyle = '#f6f7f9';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '800 330px "Archivo Variable", Archivo, sans-serif';
+  g.font = '800 400px "Archivo Variable", Archivo, sans-serif';
   if ('fontStretch' in g) g.fontStretch = 'expanded';
   if ('letterSpacing' in g) g.letterSpacing = '6px';
   const w = g.measureText('MAHINDRA').width;
-  if (w > c.width * 0.7) g.font = `800 ${Math.floor((330 * c.width * 0.7) / w)}px "Archivo Variable", Archivo, sans-serif`;
+  if (w > c.width * 0.8) g.font = `800 ${Math.floor((400 * c.width * 0.8) / w)}px "Archivo Variable", Archivo, sans-serif`;
   g.shadowColor = 'rgba(255,255,255,0.55)';
   g.shadowBlur = 40;
   g.fillText('MAHINDRA', c.width / 2, c.height * 0.585);
@@ -554,13 +638,18 @@ function buildFacade(scene, S) {
       uv.setXY(i, (x0 + bw * 0.03 + uv.getX(i) * bw * 0.94 + HALL_W / 2) / HALL_W, (uv.getY(i) * top) / RIDGE);
     }
     const fm = new THREE.Mesh(face, front);
-    fm.position.set(0, top / 2, 0.061);
+    fm.position.set(0, top / 2, 0.1);
     g.add(box, fm);
     g.position.set(xc, 0, 0.2);
     g.userData = { x: xc, rank: xc < 0 ? k : n - 1 - k };
     scene.add(g);
     S.blades.push(g);
   }
+  // a dark backing behind the blades while the doors are shut, so no light leaks through the gaps
+  const backing = new THREE.Mesh(new THREE.ShapeGeometry(gableShape(HALL_W / 2, WALL_H, RIDGE)), new THREE.MeshBasicMaterial({ color: 0x07080a }));
+  backing.position.z = 0.08;
+  scene.add(backing);
+  S.backing = backing;
   // light that pours out when the doors open
   const glow = new THREE.Mesh(
     new THREE.ShapeGeometry(gableShape(HALL_W / 2 - 0.1, WALL_H, RIDGE - 0.2)),
