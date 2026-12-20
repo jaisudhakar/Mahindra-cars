@@ -597,7 +597,8 @@ a {
 .sr-card {
   position: absolute;
   left: 69.4%;
-  top: 41%;
+  /* sits on the car list and grows upwards, so on a short screen it never runs under the list */
+  bottom: max(104px, 13vh);
   width: min(440px, 28vw);
   opacity: 0;
   visibility: hidden;
