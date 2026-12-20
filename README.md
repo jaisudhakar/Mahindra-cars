@@ -52,6 +52,38 @@ Reduced motion is respected.
 - `src/data/cars.js` holds the names, figures and paints; `src/data/assets.json` holds the picture sizes,
   base brightness and the roof line of each side view.
 
+## Adding a real 3D car
+
+Each car is a Kling photo until it has a 3D model. Once `public/models/cars.json` lists a car,
+"Walk around it" shows it in 3D: drag to turn it, scroll to zoom, six views including Front and
+Rear, a floor reflection, and paint and headlights that follow the panel. The car rolls in on
+its own wheels. Cars without a model keep their photos.
+
+Use only models whose licence allows use on a website (royalty-free or standard, not
+"editorial use only"). The model licence covers the 3D file, not Mahindra's designs or badges.
+
+1. Convert the bought file with Blender's Python. It sets the size, turns the nose to the front,
+   finds and rigs the four wheels, names the paint, glass and lights, and simplifies it:
+
+   ```bash
+   pip install bpy   # or use Blender itself: blender -b -P tools/models/convert_car.py -- …
+   python tools/models/convert_car.py path/to/model.fbx build/be6.glb --id be6
+   ```
+
+   Read `build/be6.report.json`. If the nose ended up at the back, run it again with
+   `--front` (`+x`, `-x`, `+y` or `-y`). If a wheel was not found, rename the wheel parts in
+   Blender (for example `wheel_fl`) or pass `--keep-wheels`.
+
+2. Compress it and register it:
+
+   ```bash
+   npm run model:pack -- build/be6.glb --id be6
+   ```
+
+   Add `--credit "Model by …, CC BY 4.0"` for models that need a credit.
+   Draco-compressed GLB files must be decoded first:
+   `npm run model:pack -- in.glb --decode decoded.glb`.
+
 ## Disclaimer
 
 A design study. It is not made by or for Mahindra & Mahindra, and the names belong to their owners.

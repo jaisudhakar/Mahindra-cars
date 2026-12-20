@@ -2429,6 +2429,34 @@ a {
   opacity: 0.9;
   pointer-events: none;
 }
+.studio-3d {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 77%;
+  height: 100%;
+  opacity: 0;
+  visibility: hidden;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    opacity 0.7s ease,
+    visibility 0s 0.7s;
+}
+.studio-3d:active {
+  cursor: grabbing;
+}
+.studio.is3d .studio-3d {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.7s ease;
+}
+.studio.is3d .studio-car,
+.studio.is3d .studio-refl {
+  visibility: hidden !important;
+  pointer-events: none;
+}
 .studio-car.top {
   bottom: 6%;
   width: auto;
@@ -2944,6 +2972,9 @@ a {
   }
   .studio-refl {
     top: 78%;
+  }
+  .studio-3d {
+    width: 100%;
   }
   .studio-car.top {
     height: 70%;

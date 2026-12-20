@@ -93,8 +93,12 @@ function adapt(dt) {
 
 const night = new THREE.Color(0x05070a);
 let lastT = performance.now();
+let paused = false;
+/** Stops drawing the page behind a full-screen dialog that has its own canvas. */
+export const holdFrames = (v) => (paused = v);
+
 export function renderFrame() {
-  if (!renderer) return;
+  if (!renderer || paused) return;
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
