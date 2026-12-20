@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "model:pack": "node tools/models/pack.mjs"
+    "model:pack": "node tools/models/pack.mjs",
+    "film": "node tools/film/capture.cjs"
   },
   "repository": {
     "type": "git",

@@ -35,7 +35,7 @@ export function preloader(loadAll) {
     const dt = Math.min(0.5, (now - last) / 1000);
     last = now;
     shown += (target - shown) * (1 - Math.exp(-dt * 7));
-    if (target >= 1) shown = Math.min(1, shown + dt * 1.2);
+    if (target >= 1) shown = Math.min(1, shown + dt * 2.2);
     fill.style.setProperty('--p', `${(shown * 100).toFixed(1)}%`);
     pct.textContent = Math.round(shown * 100);
     paths.forEach((p, i) => {
@@ -93,8 +93,8 @@ export function preloader(loadAll) {
 
   loadAll((p) => (target = Math.max(target, p))).then(() => (target = 1));
   // never hold anyone at the door for long
-  setTimeout(() => (target = 1), 5000);
-  setTimeout(skip, 6500);
+  setTimeout(() => (target = 1), 2500);
+  setTimeout(skip, 3500);
   return done;
 }
 

@@ -52,6 +52,23 @@ Reduced motion is respected.
 - `src/data/cars.js` holds the names, figures and paints; `src/data/assets.json` holds the picture sizes,
   base brightness and the roof line of each side view.
 
+## The showroom film
+
+The opening hall is played as a film, not drawn live: scrolling moves through a walk-through
+that was rendered once from the 3D hall in `src/sections/showroom.js`. That keeps the heaviest
+scene off the visitor's graphics card, so the page opens fast and scrolls smoothly. Scrolling is
+free; when you stop between two cars it settles on the next one in the direction you were going.
+
+After changing the hall, render the films again (needs Playwright and ffmpeg):
+
+```bash
+npm run dev
+npm run film
+```
+
+This writes `public/video/showroom_wide.mp4` (1600 x 900) and `showroom_portrait.mp4`
+(720 x 1280, for phones held upright), with a first-frame picture for each.
+
 ## Adding a real 3D car
 
 Each car is a Kling photo until it has a 3D model. Once `public/models/cars.json` lists a car,

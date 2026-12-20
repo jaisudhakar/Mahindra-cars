@@ -1,9 +1,14 @@
 // The showroom: a steel gable hall on a wet forecourt at night. Scroll walks the camera in,
 // past seven bays. Each car is a Kling-generated photograph standing in the room as a sprite.
+//
+// Visitors see it as a film: the walk-through was rendered once, frame by frame, from this very
+// scene (tools/film/capture.cjs opens the page with ?capture=showroom), and scrolling plays the
+// film. That keeps the heaviest part of the page off the visitor's graphics card. The 3D scene
+// below is built only for that capture.
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addPane, wetFloor, enqueue, warm, isTouch, reducedMotion, getEnv } from '../gl/stage.js';
+import { addPane, wetFloor, enqueue, warm, isTouch, reducedMotion, getEnv, getRenderer, holdFrames } from '../gl/stage.js';
 import { bandTexture, textTexture, ribTexture, shadowTexture, glowTexture } from '../gl/textures.js';
 import { carSprite } from '../gl/sprite.js';
 import { CARS } from '../data/cars.js';
@@ -20,6 +25,9 @@ const STOPS = 10; // outside, door, seven cars, the far wall
 const carZ = (i) => -10 - i * 8.5;
 const carX = (i) => (i % 2 === 0 ? -4.3 : 4.3);
 const BAY_W = 10.4;
+const CAPTURE = new URLSearchParams(location.search).get('capture') === 'showroom';
+const FILM = !CAPTURE;
+const BASE = import.meta.env.BASE_URL;
 const bayAt = (z, side) => CARS.some((c, i) => Math.sign(carX(i)) === side && Math.abs(carZ(i) - 0.6 - z) < BAY_W / 2 + 4.4);
 
 export function initShowroom(lenis) {
@@ -33,14 +41,14 @@ export function initShowroom(lenis) {
   const camera = new THREE.PerspectiveCamera(isTouch ? 58 : 40, 1, 0.1, 260);
   camera.position.set(0, 2.8, 27);
 
-  const pane = addPane({ el, section, scene, camera, ready: false });
+  const pane = FILM ? { visible: true, ready: true } : addPane({ el, section, scene, camera, ready: false });
   const S = { opened: false, opening: null, look: { x: 0, y: 0 }, drag: { x: 0, y: 0 }, active: -1, s: 0, sprites: [], bays: [], hover: null };
 
   // ---------------------------------------------------------------- build (in small turns)
   const fontReady = document.fonts.load('800 100px "Archivo Variable"').catch(() => {});
   let markReady;
   const ready = new Promise((r) => (markReady = r));
-  fontReady.then(() => enqueue(
+  if (CAPTURE) fontReady.then(() => enqueue(
     'showroom',
     function* () {
       // floor
@@ -193,8 +201,9 @@ export function initShowroom(lenis) {
     list.append(li);
   });
 
-  // ---------------------------------------------------------------- one stop per scroll
-  // Wheel, swipe and arrow keys move exactly one stop and always land on a car (pseudocode 9).
+  // ---------------------------------------------------------------- scrolling
+  // Free scrolling plays the film; when you stop between two cars it settles on the nearer one.
+  // The dial, the cards and the "Open" button glide straight to a stop.
   const range = () => {
     const top = section.getBoundingClientRect().top + scrollY;
     return { top, span: Math.max(1, section.offsetHeight - innerHeight) };
@@ -204,81 +213,57 @@ export function initShowroom(lenis) {
     return ((y - top) / span) * (STOPS - 1);
   };
   let gliding = false;
-  let glideTo = 0;
   function goStop(stop, duration) {
     stop = clamp(stop, 0, STOPS - 1);
     const from = stopAt(lenis.animatedScroll);
     const { top, span } = range();
-    // walking in through the doors takes longer than stepping from bay to bay
-    const d = duration ?? (from < 1 && stop >= 1 ? 2.4 : 1.1 + Math.min(1.2, Math.abs(stop - from) * 0.12));
+    const d = duration ?? (from < 1 && stop >= 1 ? 2.2 : 0.9 + Math.min(1.2, Math.abs(stop - from) * 0.12));
     gliding = true;
-    glideTo = stop;
     if (stop >= 1) open(0);
     lenis.scrollTo(top + (stop / (STOPS - 1)) * span, {
       duration: d,
       easing: (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2),
-      lock: true,
-      force: true,
       onComplete: () => (gliding = false),
     });
   }
-  // is the hall holding the scroll? (not at its ends heading out)
-  const holds = (dir) => {
-    if (document.querySelector('dialog[open]') || document.body.classList.contains('menu-open')) return false;
-    const s = stopAt(lenis.animatedScroll);
-    if (s < -0.02 || s > STOPS - 1 + 0.02) return false;
-    if (dir > 0 && s >= STOPS - 1 - 0.02) return false;
-    if (dir < 0 && s <= 0.02) return false;
-    return true;
-  };
-  const step = (dir) => {
-    const s = gliding ? glideTo : stopAt(lenis.animatedScroll);
-    goStop(dir > 0 ? Math.floor(s + 0.08) + 1 : Math.ceil(s - 0.08) - 1);
-  };
-  if (!reducedMotion) {
-    let lastWheel = 0;
-    let lastAbs = 0;
-    lenis.options.virtualScroll = ({ deltaX, deltaY, event }) => {
-      if (event.type !== 'wheel' || event.ctrlKey) return true;
-      const dy = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
-      const dir = Math.sign(dy);
-      if (!dir || !holds(dir)) return true;
-      event.preventDefault();
-      // a trackpad keeps sending a fading tail after a flick: only a fresh push counts as a step
-      // the event's own time, so a slow frame can't make a burst of old events look like new pushes
-      const now = event.timeStamp || performance.now();
-      const a = Math.abs(dy);
-      const fresh = now - lastWheel > 200 || a > lastAbs * 1.6 + 8;
-      lastWheel = now;
-      lastAbs = a;
-      if (fresh && !gliding) step(dir);
-      return false;
-    };
-    let t0 = null;
-    addEventListener('touchstart', (e) => {
-      t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: 0 } : null;
+  if (!reducedMotion && !CAPTURE) {
+    let settle = 0;
+    let touching = false;
+    // any new push from the visitor takes over from a glide that is still running
+    const takeOver = () => (gliding = false);
+    addEventListener('wheel', takeOver, { passive: true });
+    addEventListener('keydown', takeOver);
+    addEventListener('touchstart', () => {
+      touching = true;
+      takeOver();
     }, { passive: true });
-    addEventListener('touchmove', (e) => {
-      if (!t0 || e.target.closest?.('dialog')) return;
-      const dx = t0.x - e.touches[0].clientX;
-      const dy = t0.y - e.touches[0].clientY;
-      const dir = Math.sign(Math.abs(dy) >= Math.abs(dx) ? dy : dx);
-      if (!t0.dir && dir && holds(dir)) t0.dir = dir;
-      if (t0.dir && e.cancelable) e.preventDefault();
-    }, { passive: false });
-    addEventListener('touchend', (e) => {
-      if (!t0?.dir) return;
-      const t = e.changedTouches[0];
-      const moved = Math.max(Math.abs(t0.x - t.clientX), Math.abs(t0.y - t.clientY));
-      if (moved > 24 && !gliding) step(t0.dir);
-      t0 = null;
-    });
-    addEventListener('keydown', (e) => {
-      if (e.target.closest?.('input, textarea, select, dialog, [contenteditable]')) return;
-      const dir = { ArrowDown: 1, PageDown: 1, ArrowRight: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1, ArrowLeft: -1 }[e.key];
-      if (!dir || !holds(dir)) return;
-      e.preventDefault();
-      if (!gliding) step(dir);
+    addEventListener('touchend', () => {
+      touching = false;
+      clearTimeout(settle);
+      settle = setTimeout(check, 260);
+    }, { passive: true });
+    // settle the way you were going: a small push forward is enough to reach the next car
+    let dir = 1;
+    const check = () => {
+      if (touching || document.querySelector('dialog[open]')) return;
+      if (lenis.isScrolling) {
+        // still moving: look again in a moment
+        clearTimeout(settle);
+        settle = setTimeout(check, 120);
+        return;
+      }
+      const s = stopAt(lenis.animatedScroll);
+      if (s <= 0.02 || s >= STOPS - 1 - 0.02) return;
+      const base = Math.floor(s);
+      const f = s - base;
+      if (f < 0.015 || f > 0.985) return;
+      const to = dir > 0 ? (f > 0.08 ? base + 1 : base) : f < 0.92 ? base : base + 1;
+      goStop(to, 0.5 + Math.abs(s - to) * 0.5);
+    };
+    lenis.on('scroll', (l) => {
+      if (!gliding && l.direction) dir = l.direction;
+      clearTimeout(settle);
+      settle = setTimeout(check, 160);
     });
   }
 
@@ -364,7 +349,7 @@ export function initShowroom(lenis) {
   $('.sr-open', section).addEventListener('click', () => goStop(1));
   if (isTouch) {
     const hint = $('.hint', section);
-    if (hint) hint.textContent = 'Swipe or tap the building to walk in, one car at a time';
+    if (hint) hint.textContent = 'Swipe or tap the building to walk in';
   }
 
   // ---------------------------------------------------------------- drag to look, hover, click
@@ -392,6 +377,10 @@ export function initShowroom(lenis) {
     if (!down) return;
     const click = down.moved < 0.01;
     down = null;
+    if (FILM) {
+      if (click && S.s < 0.6 && e.target.closest?.('#showroom') && !e.target.closest('button, a, .sr-card, .sr-dial')) goStop(1);
+      return;
+    }
     if (click && pane.visible && S.hover) {
       const i = CARS.indexOf(S.hover.car);
       if (S.s < 1.2) goStop(1);
@@ -428,6 +417,7 @@ export function initShowroom(lenis) {
   pane.update = (dt, p, rect, time) => {
     const s = p * (STOPS - 1);
     S.s = s;
+    hud(s);
     const i0 = Math.floor(s);
     const f = s - i0;
     const e = smooth(f);
@@ -452,24 +442,21 @@ export function initShowroom(lenis) {
     camera.lookAt(tmp.add(P));
 
     // doors open themselves once you start walking in; shut again at the very top
-    if (s > 0.18) open(0);
-    else if (s < 0.015 && S.opened && !S.opening?.isActive()) close();
-
-    // which car is in front of us
-    const near = Math.round(s);
-    const active = near >= 2 && near <= 8 && Math.abs(s - near) < 0.42 ? near - 2 : -1;
-    if (active !== S.active) {
-      S.active = active;
-      if (active >= 0) whoosh(0.6, 0.12);
+    if (CAPTURE) {
+      captureDoors(s);
+    } else {
+      if (s > 0.18) open(0);
+      else if (s < 0.015 && S.opened && !S.opening?.isActive()) close();
     }
-    showCard(active);
 
     // bays: light walls open with a little hysteresis, cars glow when in front
     for (const bay of S.bays) {
       const d = Math.abs(s - (bay.i + 2));
       const atDoor = s > 0.5 && s < 1.45;
       const want = atDoor || (bay.open ? d < 0.62 : d < 0.38);
-      if (want !== bay.open) {
+      if (CAPTURE) {
+        captureBay(bay, atDoor ? 1 : 1 - THREE.MathUtils.smoothstep(d, 0.38, 0.62));
+      } else if (want !== bay.open) {
         bay.open = want;
         const nb = bay.blades.length;
         bay.blades.forEach((bl, k) => {
@@ -499,6 +486,30 @@ export function initShowroom(lenis) {
       if (sp.shadow) sp.shadow.rotation.z = ang;
     }
 
+    // hover
+    S.hover = null;
+    if (!isTouch && !down && !CAPTURE) {
+      ray.setFromCamera(ndc, camera);
+      const hits = ray.intersectObjects(
+        S.bays.map((b) => b.sprite.mesh).concat((S.forecourt || []).map((sp) => sp.mesh)),
+        false,
+      );
+      if (hits.length) S.hover = S.sprites.find((sp) => sp.mesh === hits[0].object) || null;
+      el.parentElement.style.cursor = S.hover ? 'pointer' : '';
+    }
+  };
+
+  // ---------------------------------------------------------------- the page over the hall
+  function hud(s) {
+    // which car is in front of us
+    const near = Math.round(s);
+    const active = near >= 2 && near <= 8 && Math.abs(s - near) < 0.42 ? near - 2 : -1;
+    if (active !== S.active) {
+      S.active = active;
+      if (active >= 0) whoosh(0.6, 0.12);
+    }
+    showCard(active);
+
     // intro text and HUD
     const introA = 1 - clamp(s / 0.35, 0, 1);
     intro.style.opacity = introA;
@@ -511,23 +522,115 @@ export function initShowroom(lenis) {
     dial.style.visibility = dialA > 0.01 ? 'visible' : 'hidden';
     needle.style.left = `${4 + (clamp(s - 2, 0, 6) + 0.5) * (92 / 7)}%`;
     $$('button', list).forEach((btn, k) => btn.classList.toggle('on', k === active));
-    dragHint.style.opacity = s > 0.6 && s < 1.4 ? 1 - Math.abs(s - 1) * 2.5 : 0;
+    dragHint.style.opacity = FILM ? 0 : s > 0.6 && s < 1.4 ? 1 - Math.abs(s - 1) * 2.5 : 0;
+  }
 
-
-    // hover
-    S.hover = null;
-    if (!isTouch && !down) {
-      ray.setFromCamera(ndc, camera);
-      const hits = ray.intersectObjects(
-        S.bays.map((b) => b.sprite.mesh).concat((S.forecourt || []).map((sp) => sp.mesh)),
-        false,
-      );
-      if (hits.length) S.hover = S.sprites.find((sp) => sp.mesh === hits[0].object) || null;
-      el.parentElement.style.cursor = S.hover ? 'pointer' : '';
-    }
-  };
-
+  if (FILM) filmDriver();
+  if (CAPTURE) captureHooks();
   return { pane, goStop, ready };
+
+  // ---------------------------------------------------------------- the film (what visitors see)
+  function filmDriver() {
+    const narrow = innerWidth < innerHeight;
+    const name = narrow ? 'showroom_portrait' : 'showroom_wide';
+    const box = el.parentElement;
+    const video = document.createElement('video');
+    video.className = 'sr-film';
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.disablePictureInPicture = true;
+    video.setAttribute('aria-hidden', 'true');
+    video.poster = `${BASE}video/${name}.webp`;
+    box.insertBefore(video, el);
+    const poster = new Image();
+    poster.src = video.poster;
+    // the page may open as soon as the first picture is there
+    poster.decode().then(markReady, markReady);
+    video.src = `${BASE}video/${name}.mp4`;
+    video.addEventListener('loadeddata', () => {
+      // iOS only paints a frame once the video has played
+      video.play().then(() => video.pause(), () => {});
+    }, { once: true });
+
+    let cur = 0;
+    let seeking = false;
+    video.addEventListener('seeked', () => (seeking = false));
+    const look = { x: 0, y: 0, cx: 0, cy: 0 };
+    if (!isTouch && !reducedMotion) {
+      addEventListener('pointermove', (e) => {
+        look.x = e.clientX / innerWidth - 0.5;
+        look.y = e.clientY / innerHeight - 0.5;
+      });
+    }
+    gsap.ticker.add(() => {
+      const r = section.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      const p = clamp(-r.top / Math.max(1, r.height - innerHeight), 0, 1);
+      const s = p * (STOPS - 1);
+      S.s = s;
+      hud(s);
+      const dur = video.duration;
+      if (dur && video.readyState >= 2) {
+        const want = (s / (STOPS - 1)) * (dur - 0.04);
+        cur += (want - cur) * (reducedMotion ? 1 : 0.35);
+        if (Math.abs(cur - want) < 0.004) cur = want;
+        if (!seeking && Math.abs(video.currentTime - cur) > 0.012) {
+          seeking = true;
+          video.currentTime = cur;
+        }
+      }
+      // a slight drift with the mouse, so the still frames feel alive
+      look.cx += (look.x - look.cx) * 0.06;
+      look.cy += (look.y - look.cy) * 0.06;
+      video.style.transform = `scale(1.04) translate(${(-look.cx * 1.6).toFixed(3)}%, ${(-look.cy * 1.0).toFixed(3)}%)`;
+    });
+  }
+
+  // ---------------------------------------------------------------- making the film
+  // The same pose for the same scroll position, every time: doors and bays follow the
+  // scroll instead of a clock, and nothing moves with the mouse.
+  function captureDoors(s) {
+    if (!S.blades) return;
+    if (!S.opening) {
+      open(0);
+      S.opening.pause();
+    }
+    const k = clamp((s - 0.12) / 0.8, 0, 1);
+    S.opening.seek(k * S.opening.duration(), true);
+    S.backing.visible = k * S.opening.duration() < 0.15;
+    // in a film you can stop on any frame, so the flash of light through the doors stays soft
+    S.doorLight.material.opacity *= 0.3;
+  }
+  function captureBay(bay, a) {
+    const nb = bay.blades.length;
+    bay.blades.forEach((bl, k) => {
+      const back = nb - 1 - k;
+      const r = smooth(clamp(a * 1.5 - back * 0.03, 0, 1));
+      const m = smooth(clamp(a * 1.5 - 0.35 - back * 0.02, 0, 1));
+      bl.rotation.y = 1.4 * r;
+      bl.position.x = lerp(bl.userData.x, BAY_W / 2 - 0.1 - back * 0.11, m);
+    });
+    bay.wall.material.uniforms.power.value = 0.18 + 0.82 * a;
+  }
+  function captureHooks() {
+    holdFrames(true);
+    /** Draws the hall at stop s (0 = outside, 9 = the far wall) at w x h and returns a JPEG data URL. */
+    window.__srFrame = (s, w, h) => {
+      const r = getRenderer();
+      r.setPixelRatio(1);
+      r.setSize(w, h, false);
+      r.setScissorTest(false);
+      r.setViewport(0, 0, w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      S.look.x = S.look.y = S.drag.x = S.drag.y = 0;
+      pane.update(1, s / (STOPS - 1), { width: w, height: h }, 0);
+      r.render(scene, camera);
+      return r.domElement.toDataURL('image/jpeg', 0.95);
+    };
+    window.__srReady = ready;
+  }
 }
 
 // ------------------------------------------------------------------ pieces

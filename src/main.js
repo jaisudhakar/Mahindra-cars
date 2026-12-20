@@ -34,26 +34,22 @@ const gl = hasWebGL();
 if (gl) initStage(document.getElementById('gl'));
 else document.documentElement.classList.add('no-webgl');
 
-// wait for the display font, then the pictures; the preloader shows real progress
+// wait only for the display font and the first picture of the showroom film; everything else
+// loads in the background once the page is open
 let hall = null;
 const loadAll = async (progress) => {
-  let done = 0;
-  const total = 7 * 3 * 2 + 3;
-  const bump = () => progress(++done / total);
+  progress(0.15);
   await document.fonts.load('800 100px "Archivo Variable"').catch(() => {});
-  bump();
-  await preloadCars(['tq', 'side', 'top'], bump).catch((e) => console.warn(e));
-  // the hall is the first thing seen: wait for it, but never for more than a few seconds
-  if (hall) await Promise.race([hall.ready, new Promise((r) => setTimeout(r, 3500))]);
-  bump();
-  bump();
+  progress(0.5);
+  if (hall) await Promise.race([hall.ready, new Promise((r) => setTimeout(r, 2500))]);
+  progress(1);
 };
 
 header(lenis);
 initCursor();
 initStudio(lenis);
+hall = initShowroom(lenis);
 if (gl) {
-  hall = initShowroom(lenis);
   initTunnel();
   initEnd();
   initAllSeven();
@@ -66,6 +62,8 @@ initBook();
 
 preloader(loadAll).then(() => {
   lenis.start();
+  // the car pictures the other sections use
+  preloadCars(['tq', 'side', 'top']).catch((e) => console.warn(e));
   // the other rooms are built now, a little each frame, nearest first
   if (gl) {
     releaseQueue();
