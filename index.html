@@ -141,6 +141,7 @@
             <p class="tn-note"></p>
           </div>
           <div class="tn-ctrl">
+            <p class="tn-key" aria-hidden="true"><span>Air pulls</span><i></i><span>Air pushes</span></p>
             <label class="tn-x"><input type="checkbox" /> <span>Show the pressure</span></label>
             <div class="tn-tabs" role="tablist" aria-label="Car in the tunnel"></div>
           </div>
@@ -215,6 +216,7 @@
         <div class="bk-floor" aria-hidden="true"></div>
         <canvas class="bk-refl" aria-hidden="true"></canvas>
         <canvas class="bk-car" role="img" aria-label="The car you picked"></canvas>
+        <div class="bk-streak" aria-hidden="true"></div>
         <h2 class="display bk-title split">Take<br />one out</h2>
         <div class="bk-which">
           <p class="bk-which-label" id="bk-which">Which one?</p>
@@ -241,22 +243,15 @@
             <p class="bk-note">A design demo. Nothing is sent or saved.</p>
           </form>
           <div class="bk-pass" hidden>
-            <div class="pass">
-              <div class="pass-main">
-                <canvas class="pass-photo"></canvas>
-                <div class="pass-text">
-                  <p class="pass-label">Drive pass</p>
-                  <p class="pass-car"></p>
-                  <p class="pass-who"></p>
-                  <p class="pass-day tab"></p>
-                </div>
-              </div>
-              <div class="pass-stub"><span class="tab pass-code"></span></div>
-              <div class="pass-stamp">Demo pass<br />not a booking</div>
-            </div>
+            <canvas class="pass-photo" hidden></canvas>
+            <p class="bk-pass-l">Driver</p>
+            <p class="bk-pass-who"></p>
+            <p class="bk-pass-l">Day</p>
+            <p class="bk-pass-day tab"></p>
+            <p class="bk-stamp">Demo pass,<br />not a booking</p>
             <div class="bk-pass-btns">
               <button class="btn btn-blue bk-save" type="button">Save the pass</button>
-              <button class="btn btn-ghost bk-reset" type="button">Bring it back</button>
+              <button class="btn bk-reset" type="button">Bring it back</button>
             </div>
           </div>
         </div>
@@ -292,42 +287,51 @@
     </footer>
 
     <dialog class="studio" aria-label="Walk around the car">
-      <div class="studio-wall"></div>
-      <canvas class="studio-car"></canvas>
-      <div class="studio-floor"></div>
-      <div class="studio-top">
-        <button class="btn btn-ghost studio-back" type="button">← Back to the hall</button>
-        <div class="studio-views" role="tablist"></div>
+      <div class="studio-stage">
+        <div class="studio-wall"><span class="studio-big" aria-hidden="true"></span></div>
+        <div class="studio-ribs" aria-hidden="true"></div>
+        <div class="studio-floor" aria-hidden="true"></div>
+        <div class="studio-beam" aria-hidden="true"></div>
+        <canvas class="studio-refl" aria-hidden="true"></canvas>
+        <canvas class="studio-car" role="img" aria-label="The car"></canvas>
+        <button class="studio-back" type="button">&#8592; Back to the hall</button>
+        <div class="studio-foot">
+          <div class="studio-views" role="tablist" aria-label="View"></div>
+          <p class="studio-hint">or drag to turn it</p>
+        </div>
       </div>
-      <aside class="studio-panel">
-        <p class="eyebrow">Walk around it</p>
+      <aside class="studio-panel" tabindex="-1" autofocus>
         <h2 class="studio-name"></h2>
-        <p class="studio-variant"></p>
-        <h3>Paint</h3>
-        <div class="studio-paints" role="radiogroup"></div>
-        <p class="studio-paint-name"></p>
-        <h3>Light wall</h3>
-        <div class="studio-modes" role="radiogroup">
+        <p class="studio-line"></p>
+        <p class="studio-row"><span>Paint</span><b class="studio-paint-name"></b></p>
+        <div class="studio-paints" role="radiogroup" aria-label="Paint"></div>
+        <p class="studio-row"><span>Light wall</span></p>
+        <div class="studio-modes" role="radiogroup" aria-label="Light wall">
           <button type="button" data-m="match" aria-pressed="true">To match</button>
           <button type="button" data-m="white" aria-pressed="false">White</button>
           <button type="button" data-m="stripes" aria-pressed="false">Stripes</button>
         </div>
+        <label class="studio-lights"><span>Headlights</span><input type="checkbox" checked /><i aria-hidden="true"></i></label>
         <dl class="studio-spec"></dl>
         <p class="studio-credit">Picture generated with Kling AI. Close to the real car, not exact.</p>
         <div class="studio-nav">
-          <button class="btn btn-ghost studio-prev" type="button">Previous</button>
-          <button class="btn btn-ghost studio-next" type="button">Next</button>
+          <button class="btn studio-prev" type="button">Previous</button>
+          <button class="btn btn-blue studio-next" type="button">Next car</button>
         </div>
       </aside>
-      <p class="studio-hint">Drag to turn it</p>
     </dialog>
 
     <dialog class="viewer" aria-label="Picture">
       <img alt="" />
       <video class="viewer-video" muted loop playsinline hidden></video>
       <canvas class="viewer-fx" aria-hidden="true"></canvas>
-      <div class="viewer-cap"><h3></h3><p></p></div>
-      <button class="btn btn-light viewer-close" type="button">Close</button>
+      <div class="viewer-shade" aria-hidden="true"></div>
+      <div class="viewer-cap"><h3></h3><p class="tx"></p><p class="by"></p></div>
+      <div class="viewer-nav">
+        <button class="viewer-prev" type="button" aria-label="Previous picture">&#8592;</button>
+        <button class="viewer-next" type="button" aria-label="Next picture">&#8594;</button>
+        <button class="btn btn-light viewer-close" type="button" autofocus>Back to the road</button>
+      </div>
     </dialog>
 
     <div id="cursor" aria-hidden="true"><i></i><span>Drag</span></div>

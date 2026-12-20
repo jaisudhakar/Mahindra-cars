@@ -24,6 +24,8 @@ export function initBook() {
   const cardBay = $('.bk-card-bay', sec);
   const cardCar = $('.bk-card-car', sec);
   const passBox = $('.bk-pass', sec);
+  const streak = $('.bk-streak', sec);
+  let passWho = '';
   let ci = 0;
   let day = 2;
   let busy = false;
@@ -157,32 +159,50 @@ export function initBook() {
     field.classList.remove('bad');
     const c = CARS[ci];
     const paint = store.paintOf(c);
-    $('.pass-car', passBox).textContent = c.name;
-    $('.pass-who', passBox).textContent = `${who} · ${paint.name}`;
-    $('.pass-day', passBox).textContent = fmtLong.format(dates[day]);
-    $('.pass-code', passBox).textContent = `MHD-${c.id.toUpperCase().slice(0, 4)}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
-    await snapshot($('.pass-photo', passBox), c, paint);
-    // the car flashes its lights and drives off; the form folds into the pass
-    gsap.timeline().to(carCv, { filter: 'brightness(1.8) drop-shadow(0 30px 26px rgba(0,0,0,0.6))', duration: 0.08, yoyo: true, repeat: 3 }).to([carCv, reflCv], { xPercent: -170, duration: 0.9, ease: 'power3.in' }, '+=0.15');
+    passWho = who;
+    $('.bk-pass-who', passBox).textContent = who;
+    $('.bk-pass-day', passBox).textContent = fmtMid.format(dates[day]).replace(',', '');
+    snapshot($('.pass-photo', passBox), c, paint);
+    // the car flashes its lights and drives off, leaving a streak of tail light
+    gsap.timeline()
+      .to(carCv, { filter: 'brightness(1.8)', duration: 0.08, yoyo: true, repeat: 3 })
+      .to([carCv, reflCv], { xPercent: -170, duration: 0.9, ease: 'power3.in' }, '+=0.15')
+      .fromTo(streak, { scaleX: 0, autoAlpha: 1 }, { scaleX: 1, duration: 0.7, ease: 'power2.out' }, '-=0.6');
     whoosh(1, 0.25);
-    await gsap.to(form, { autoAlpha: 0, y: 20, duration: 0.35 });
-    form.hidden = true;
+    // the giant name becomes the driver's
+    gsap.to(names, {
+      yPercent: -12,
+      autoAlpha: 0,
+      duration: 0.35,
+      ease: 'power2.in',
+      onComplete: () => {
+        names.forEach((n) => {
+          n.innerHTML = '<span></span>';
+          n.firstElementChild.textContent = who;
+        });
+        sec.classList.add('passed');
+        fitNames();
+        gsap.fromTo(names, { yPercent: 14, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out' });
+      },
+    });
+    // the lower half of the card folds into the stub
+    const lower = $$('.bk-field, .bk-day, .bk-make, .bk-note', form);
+    await gsap.to(lower, { autoAlpha: 0, y: 14, duration: 0.3, stagger: 0.03 });
+    lower.forEach((el) => (el.hidden = true));
     passBox.hidden = false;
-    sec.classList.add('passed');
-    const pass = $('.pass', passBox);
-    gsap.set($('.pass-stub', passBox), { rotate: 0, y: 0, autoAlpha: 1 });
-    gsap.fromTo(pass, { y: 60, rotateX: 35, autoAlpha: 0 }, { y: 0, rotateX: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out' });
-    // stamp
-    gsap.fromTo($('.pass-stamp', passBox), { scale: 2.4, autoAlpha: 0, rotate: -24 }, { scale: 1, autoAlpha: 1, rotate: -12, duration: 0.35, delay: 0.7, ease: 'power4.in', onComplete: () => clank(0.3, 0.6) });
-    // the stub tears and drops away
-    gsap.to($('.pass-stub', passBox), { rotate: 14, y: 30, autoAlpha: 0.0, duration: 0.8, delay: 1.5, ease: 'power2.in' });
+    gsap.fromTo(passBox, { y: 50, rotate: 0, autoAlpha: 0 }, { y: 0, rotate: 1.2, autoAlpha: 1, duration: 0.9, ease: 'expo.out' });
+    gsap.fromTo($('.bk-stamp', passBox), { scale: 2.4, autoAlpha: 0, rotate: -20 }, { scale: 1, autoAlpha: 1, rotate: -6, duration: 0.35, delay: 0.6, ease: 'power4.in', onComplete: () => clank(0.3, 0.6) });
   });
 
   $('.bk-reset', passBox).addEventListener('click', () => {
     passBox.hidden = true;
-    form.hidden = false;
+    const lower = $$('.bk-field, .bk-day, .bk-make, .bk-note', form);
+    lower.forEach((el) => (el.hidden = false));
     sec.classList.remove('passed');
-    gsap.fromTo(form, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out' });
+    gsap.fromTo(lower, { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.04, ease: 'expo.out' });
+    gsap.to(streak, { autoAlpha: 0, duration: 0.4 });
+    setStage();
+    gsap.fromTo(names, { yPercent: 14, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out' });
     gsap.fromTo([carCv, reflCv], { xPercent: 110 }, { xPercent: 0, duration: 1, ease: 'expo.out' });
     gsap.set(carCv, { filter: '' });
   });
@@ -203,9 +223,8 @@ export function initBook() {
     if ('fontStretch' in g) g.fontStretch = 'ultra-expanded';
     g.fillText(c.name.toUpperCase(), 40, 630);
     g.font = '600 26px "Archivo Variable", sans-serif';
-    g.fillText($('.pass-who', passBox).textContent, 900, 120);
-    g.fillText($('.pass-day', passBox).textContent, 900, 160);
-    g.fillText($('.pass-code', passBox).textContent, 900, 200);
+    g.fillText(`${passWho} · ${store.paintOf(c).name}`, 900, 120);
+    g.fillText($('.bk-pass-day', passBox).textContent, 900, 160);
     g.strokeStyle = '#e0241b';
     g.lineWidth = 5;
     g.save();

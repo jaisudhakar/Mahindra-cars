@@ -14,7 +14,8 @@ const VIEWS = [
   { key: 'other', label: 'Other side', view: 'tq', flip: true },
 ];
 
-let dlg, canvas, wall;
+let dlg, canvas, wall, refl, big;
+let lights = true;
 let ci = 0;
 let vi = 0;
 let mode = 'match';
@@ -25,6 +26,13 @@ export function initStudio(lenis) {
   dlg = $('.studio');
   canvas = $('.studio-car', dlg);
   wall = $('.studio-wall', dlg);
+  refl = $('.studio-refl', dlg);
+  big = $('.studio-big', dlg);
+  $('.studio-lights input', dlg).addEventListener('change', (e) => {
+    lights = e.target.checked;
+    dlg.classList.toggle('lights', lights);
+    tick(0.1);
+  });
   const views = $('.studio-views', dlg);
   VIEWS.forEach((v, i) => {
     const b = document.createElement('button');
@@ -101,7 +109,7 @@ export function openStudio(i) {
   dlg.showModal();
   setCar(i, true);
   gsap.fromTo(dlg, { clipPath: 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0% 0 0% 0)', duration: 0.8, ease: 'expo.inOut' });
-  gsap.fromTo($('.studio-panel', dlg), { x: 60, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.8, delay: 0.3, ease: 'expo.out' });
+  gsap.fromTo($('.studio-panel', dlg), { xPercent: 30, autoAlpha: 0 }, { xPercent: 0, autoAlpha: 1, duration: 0.8, delay: 0.3, ease: 'expo.out' });
   whoosh(0.8, 0.25);
 }
 
@@ -120,23 +128,26 @@ function close() {
 function setCar(i, first = false) {
   ci = i;
   const c = CARS[i];
-  $('.studio-name', dlg).textContent = c.name;
-  $('.studio-variant', dlg).textContent = c.variant;
+  $('.studio-name', dlg).innerHTML = `<span>${c.maker} ${c.name}</span><small>${c.variant}</small>`;
+  $('.studio-line', dlg).textContent = c.line;
+  big.textContent = c.name;
+  dlg.classList.toggle('lights', lights);
   $('.studio-paint-name', dlg).textContent = store.paintOf(c).name;
   const sw = $('.studio-paints', dlg);
   sw.dataset.swatchCar = c.id;
   swatches(sw, c);
   const f = c.figures;
   $('.studio-spec', dlg).innerHTML = [
+    ['Engine', f.engine],
     ['Power', f.power],
     ['Torque', f.torque],
     ['0 to 100', `${f.zero.toFixed(1)} s`],
     ['Drive', f.drive],
-    ['Engine', f.engine],
     ['Range', f.range],
     ['Weight', f.weight],
     ['Length', `${Math.round(c.dims.L * 1000).toLocaleString('en-GB')} mm`],
   ]
+    .filter(([, v]) => v)
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
     .join('');
   paintWall();
@@ -147,11 +158,12 @@ async function setView(i, dir = 0) {
   vi = i;
   $$('.studio-views button', dlg).forEach((b, k) => b.setAttribute('aria-selected', k === i));
   if (dir) {
-    await gsap.to(canvas, { autoAlpha: 0, xPercent: -8 * dir, duration: 0.18, ease: 'power2.in' });
+    await gsap.to([canvas, refl], { autoAlpha: 0, xPercent: -8 * dir, duration: 0.18, ease: 'power2.in' });
   }
   await draw();
   canvas.classList.toggle('top', VIEWS[i].view === 'top');
-  gsap.fromTo(canvas, { autoAlpha: 0, xPercent: 10 * (dir || 1) }, { autoAlpha: 1, xPercent: 0, duration: 0.6, ease: 'expo.out' });
+  gsap.fromTo([canvas, refl], { autoAlpha: 0, xPercent: 10 * (dir || 1) }, { autoAlpha: 1, xPercent: 0, duration: 0.6, ease: 'expo.out' });
+  gsap.fromTo(big, { yPercent: 8, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.8, ease: 'expo.out' });
   if (dir) tick(0.08);
 }
 
@@ -162,6 +174,28 @@ async function draw() {
   await paintedCanvas(c.id, v.view, store.get().paint[c.id], w, canvas);
   canvas.style.transform = '';
   canvas.style.scale = v.flip ? '-1 1' : '';
+  // a mirror image on the polished floor
+  refl.width = canvas.width;
+  refl.height = canvas.height;
+  const g = refl.getContext('2d');
+  g.clearRect(0, 0, refl.width, refl.height);
+  if (v.view !== 'top') {
+    g.save();
+    g.translate(0, refl.height);
+    g.scale(1, -1);
+    g.drawImage(canvas, 0, 0);
+    g.restore();
+    g.globalCompositeOperation = 'destination-in';
+    const fade = g.createLinearGradient(0, 0, 0, refl.height);
+    fade.addColorStop(0, 'rgba(0,0,0,0.42)');
+    fade.addColorStop(0.45, 'rgba(0,0,0,0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, refl.width, refl.height);
+    g.globalCompositeOperation = 'source-over';
+  }
+  refl.style.scale = v.flip ? '-1 1' : '';
+  refl.classList.toggle('top', v.view === 'top');
+  dlg.dataset.view = v.flip ? 'other' : v.view;
 }
 
 function paintWall() {

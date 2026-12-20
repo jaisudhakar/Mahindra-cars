@@ -93,7 +93,11 @@ export function initTunnel() {
     });
     tabs.append(b);
   });
-  xbox.addEventListener('change', () => gsap.to(T, { pressure: xbox.checked ? 1 : 0, duration: 0.8, ease: 'power2.inOut' }));
+  xbox.addEventListener('change', () => {
+    gsap.to(T, { pressure: xbox.checked ? 1 : 0, duration: 0.8, ease: 'power2.inOut' });
+    $('.tn-x span', section).textContent = xbox.checked ? 'Show the paint' : 'Show the pressure';
+    section.classList.toggle('pressure', xbox.checked);
+  });
 
   enqueue(
     'tunnel',

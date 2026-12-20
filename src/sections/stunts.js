@@ -244,14 +244,34 @@ export function initStunts() {
   const fx = $('.viewer-fx', dlg);
   const fg = fx.getContext('2d');
   let fxOn = false;
-  function open(c) {
-    const s = c.s;
+  let vIdx = 0;
+  function fill(s) {
     vimg.src = `${BASE}${s.f}.webp`;
-    const vv = $('video', dlg);
-    vv.hidden = true;
     vimg.alt = `${s.car}: ${s.title}`;
     $('.viewer-cap h3', dlg).textContent = s.title;
-    $('.viewer-cap p', dlg).textContent = `${s.car} · ${s.where}. Picture generated with Kling AI.`;
+    $('.viewer-cap .tx', dlg).textContent = s.text;
+    $('.viewer-cap .by', dlg).textContent = `Mahindra ${s.car}, ${s.where}. Picture generated with Kling AI.`;
+  }
+  function step(d) {
+    vIdx = (vIdx + d + STUNTS.length) % STUNTS.length;
+    const tl = gsap.timeline();
+    tl.to([vimg, $('.viewer-cap', dlg)], { autoAlpha: 0, x: -d * 40, duration: 0.25, ease: 'power2.in' })
+      .add(() => fill(STUNTS[vIdx]))
+      .fromTo([vimg, $('.viewer-cap', dlg)], { autoAlpha: 0, x: d * 40 }, { autoAlpha: 1, x: 0, duration: 0.5, ease: 'expo.out' });
+    whoosh(0.5, 0.15);
+  }
+  $('.viewer-prev', dlg).addEventListener('click', () => step(-1));
+  $('.viewer-next', dlg).addEventListener('click', () => step(1));
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === 'ArrowRight') step(1);
+  });
+  function open(c) {
+    const s = c.s;
+    vIdx = Math.max(0, STUNTS.indexOf(s));
+    fill(s);
+    const vv = $('video', dlg);
+    vv.hidden = true;
     window.__lenis?.stop();
     dlg.showModal();
     const r = c.el.getBoundingClientRect();
@@ -289,7 +309,7 @@ export function initStunts() {
   dlg.addEventListener('pointermove', (e) => {
     const x = e.clientX / innerWidth - 0.5;
     const y = e.clientY / innerHeight - 0.5;
-    gsap.to(vimg, { x: -x * 40, y: -y * 26, duration: 1.2, ease: 'power3.out' });
+    gsap.to(vimg, { xPercent: -x * 2, yPercent: -y * 2, duration: 1.2, ease: 'power3.out' });
   });
   function runFx() {
     const P = [];

@@ -84,22 +84,28 @@ const frag = /* glsl */ `
     rec += max(vec3(0.0), vec3(L - srcL * 1.6)) * 0.6; // keep the hottest highlights white
     vec3 col = mix(c.rgb, rec, m);
 
-    // pressure view: faces that meet the air go red, the roof and the edges where air speeds up go blue
+    // pressure view: the car turns to a pale silver ghost; blue glows where the air speeds up
+    // (roof edge, round the wheels), red where it pushes on the nose and the faces that meet it
     if (pressure > 0.001) {
       float k = 14.0;
+      float dir = 1.0 - 2.0 * flip;
       float up = texture2D(map, uv + vec2(0.0, texel.y * k)).a;
-      float fr = texture2D(map, uv - vec2(texel.x * k * (1.0 - 2.0 * flip), 0.0)).a;
-      float bk = texture2D(map, uv + vec2(texel.x * k * (1.0 - 2.0 * flip), 0.0)).a;
+      float dn = texture2D(map, uv - vec2(0.0, texel.y * k)).a;
+      float fr = texture2D(map, uv - vec2(texel.x * k * dir, 0.0)).a;
       float top = 1.0 - up;
+      float under = 1.0 - dn;
       float front = 1.0 - fr;
-      float rear = 1.0 - bk;
-      float nose = smoothstep(0.35, 0.0, uv.x);
-      float p = front * 1.2 + nose * 0.5 - top * 1.1 - rear * 0.4 - smoothstep(0.55, 0.95, vUv.y) * 0.5;
-      vec3 red = vec3(1.0, 0.12, 0.08);
-      vec3 blue = vec3(0.08, 0.35, 1.0);
-      vec3 mid = vec3(0.1, 0.8, 0.45);
-      vec3 pc = p > 0.0 ? mix(mid, red, clamp(p, 0.0, 1.0)) : mix(mid, blue, clamp(-p, 0.0, 1.0));
-      col = mix(col, pc * (0.35 + L * 1.4), pressure * 0.9);
+      float nose = smoothstep(0.12, 0.0, uv.x);
+      // wheels: dark, low, round parts of the picture
+      float wheel = smoothstep(0.42, 0.12, vUv.y) * smoothstep(0.22, 0.05, L);
+      float speed = clamp(top * 1.3 + wheel * 1.2 + under * 0.3, 0.0, 1.0);
+      float push = clamp(front * 1.4 + nose * 0.8, 0.0, 1.0);
+      vec3 ghost = vec3(0.78, 0.82, 0.9) * (0.55 + L * 0.75);
+      vec3 pc = ghost;
+      pc = mix(pc, vec3(0.25, 0.5, 1.6), speed * 0.85);
+      pc = mix(pc, vec3(1.5, 0.22, 0.16), push * 0.9);
+      col = mix(col, pc, pressure);
+      c.a *= mix(1.0, 0.82 + speed * 0.18, pressure);
     }
 
     // light front: unlit part is a dark silhouette with a thin cold rim
