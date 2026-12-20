@@ -7,7 +7,7 @@ photoreal pictures.
 
 **Every picture on the site was generated with Kling AI**: the 21 car photographs (three-quarter, side and
 top view of each car), 8 stunt shots and 7 film stills. Two films ("Cold start" and "Redline") are 5-second Kling
-videos made from their stills. They look close to the real cars but are not
+videos made from their stills; "Redline" also plays behind "Book a drive", moving with the scroll. They look close to the real cars but are not
 exact and are not official photographs.
 
 ## Run it

@@ -4,11 +4,12 @@ import { gsap } from 'gsap';
 import { CARS } from '../data/cars.js';
 import { store } from '../store.js';
 import { paintedCanvas, carImage } from '../gl/sprite.js';
-import { $, $$, swatches } from '../ui.js';
+import { $, $$, swatches, clamp } from '../ui.js';
 import { whoosh, clank, tick, beep } from '../audio.js';
 
 export function initBook() {
   const sec = $('#book');
+  scrubVideo(sec);
   const carCv = $('.bk-car', sec);
   const reflCv = $('.bk-refl', sec);
   const names = $$('.bk-name', sec);
@@ -290,4 +291,45 @@ async function snapshot(cv, car, paint) {
   g.shadowOffsetY = 16;
   g.drawImage(c, 90, 470 - h, w, h);
   g.restore();
+}
+
+// The background clip follows the scroll: scroll down and the car drives at you, stop and it stops.
+// The file has a keyframe on every frame, so any point of it can be shown at once.
+function scrubVideo(sec) {
+  const v = $('.bk-video', sec);
+  if (!v) return;
+  const BASE = import.meta.env.BASE_URL + 'img/films/';
+  v.poster = BASE + 'film7_redline.webp';
+  let on = false;
+  let raf = 0;
+  let cur = 0;
+  const progress = () => {
+    const r = sec.getBoundingClientRect();
+    return clamp((innerHeight - r.top) / (innerHeight + r.height), 0, 1);
+  };
+  const loop = () => {
+    raf = 0;
+    if (!on) return;
+    const p = progress();
+    if (v.duration) {
+      cur += (p * (v.duration - 0.05) - cur) * 0.14;
+      if (!v.seeking && Math.abs(v.currentTime - cur) > 0.012) v.currentTime = cur;
+    }
+    v.style.transform = `scale(${(1.02 + p * 0.1).toFixed(4)})`;
+    raf = requestAnimationFrame(loop);
+  };
+  // some phones only paint a seeked frame once the video has played for a moment
+  v.addEventListener('loadeddata', () => v.play().then(() => v.pause()).catch(() => {}), { once: true });
+  new IntersectionObserver(
+    ([e]) => {
+      on = e.isIntersecting;
+      if (!on) return;
+      if (!v.getAttribute('src')) {
+        v.src = BASE + 'film7_redline_scrub.mp4';
+        v.load();
+      }
+      if (!raf) raf = requestAnimationFrame(loop);
+    },
+    { rootMargin: '400px 0px' },
+  ).observe(sec);
 }
